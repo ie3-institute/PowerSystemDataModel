@@ -5,7 +5,7 @@
 */
 package edu.ie3.datamodel.io.factory.input.participant;
 
-import edu.ie3.datamodel.exceptions.ParsingException;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.input.EmInput;
@@ -13,57 +13,37 @@ import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.system.LoadInput;
 import edu.ie3.datamodel.models.input.system.characteristic.ReactivePowerCharacteristic;
-import edu.ie3.datamodel.models.profile.LoadProfile;
+import edu.ie3.datamodel.models.profile.PowerProfileKey;
+import java.util.Map;
 import java.util.UUID;
 import javax.measure.quantity.Energy;
 import javax.measure.quantity.Power;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import tech.units.indriya.ComparableQuantity;
 
-public class LoadInputFactory
-    extends SystemParticipantInputEntityFactory<LoadInput, SystemParticipantEntityData> {
-  private static final Logger logger = LoggerFactory.getLogger(LoadInputFactory.class);
+/** Factory to create instances of {@link LoadInput}s. */
+public class LoadInputFactory extends ExtendedSystemParticipantInputEntityFactory<LoadInput> {
 
-  private static final String LOAD_PROFILE = "loadProfile";
-  private static final String E_CONS_ANNUAL = "eConsAnnual";
-  private static final String S_RATED = "sRated";
-  private static final String COS_PHI = "cosPhiRated";
-
-  public LoadInputFactory() {
-    super(LoadInput.class);
-  }
-
-  @Override
-  protected String[] getAdditionalFields() {
-    return new String[] {LOAD_PROFILE, E_CONS_ANNUAL, S_RATED, COS_PHI};
+  public LoadInputFactory(
+      Map<UUID, OperatorInput> operators, Map<UUID, NodeInput> nodes, Map<UUID, EmInput> emUnits) {
+    super(operators, nodes, emUnits, LoadInput.class);
   }
 
   @Override
   protected LoadInput buildModel(
-      SystemParticipantEntityData data,
+      FieldMap data,
       UUID uuid,
       String id,
       NodeInput node,
       ReactivePowerCharacteristic qCharacteristics,
       OperatorInput operator,
-      OperationTime operationTime) {
-    LoadProfile loadProfile;
-    try {
-      loadProfile = LoadProfile.parse(data.getField(LOAD_PROFILE));
-    } catch (ParsingException e) {
-      logger.warn(
-          "Cannot parse the standard load profile \"{}\" of load \"{}\". Assign no load profile instead.",
-          data.getField(LOAD_PROFILE),
-          id);
-      loadProfile = LoadProfile.DefaultLoadProfiles.NO_LOAD_PROFILE;
-    }
-    final EmInput em = data.getControllingEm().orElse(null);
+      OperationTime operationTime,
+      EmInput controllingEm) {
+    PowerProfileKey loadProfile = data.get(LOAD_PROFILE, PowerProfileKey::parse);
 
-    final ComparableQuantity<Energy> eConsAnnual =
+    ComparableQuantity<Energy> eConsAnnual =
         data.getQuantity(E_CONS_ANNUAL, StandardUnits.ENERGY_IN);
-    final ComparableQuantity<Power> sRated = data.getQuantity(S_RATED, StandardUnits.S_RATED);
-    final double cosPhi = data.getDouble(COS_PHI);
+    ComparableQuantity<Power> sRated = data.getQuantity(S_RATED, StandardUnits.S_RATED);
+    double cosPhi = data.getDouble(COS_PHI_RATED);
 
     return new LoadInput(
         uuid,
@@ -72,10 +52,11 @@ public class LoadInputFactory
         operationTime,
         node,
         qCharacteristics,
-        em,
+        controllingEm,
         loadProfile,
         eConsAnnual,
         sRated,
-        cosPhi);
+        cosPhi,
+        data.additionalInformation());
   }
 }

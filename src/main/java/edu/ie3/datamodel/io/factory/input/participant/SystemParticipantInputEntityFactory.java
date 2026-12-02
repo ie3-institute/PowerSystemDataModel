@@ -7,85 +7,65 @@ package edu.ie3.datamodel.io.factory.input.participant;
 
 import edu.ie3.datamodel.exceptions.FactoryException;
 import edu.ie3.datamodel.exceptions.ParsingException;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.io.factory.input.AssetInputEntityFactory;
-import edu.ie3.datamodel.io.factory.input.NodeAssetInputEntityData;
 import edu.ie3.datamodel.models.OperationTime;
-import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.system.SystemParticipantInput;
 import edu.ie3.datamodel.models.input.system.characteristic.ReactivePowerCharacteristic;
-import java.util.*;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * Abstract factory class for creating {@link SystemParticipantInput} entities with {@link
- * NodeAssetInputEntityData} data objects.
+ * Abstract factory class for creating {@link SystemParticipantInput} entities that do not
+ * necessarily require a node or an EM.
  *
  * @param <T> Type of entity that this factory can create. Must be a subclass of {@link
  *     SystemParticipantInput}
- * @param <D> Type of data class that is required for entity creation
- * @version 0.1
- * @since 28.01.20
  */
-public abstract class SystemParticipantInputEntityFactory<
-        T extends SystemParticipantInput, D extends SystemParticipantEntityData>
-    extends AssetInputEntityFactory<T, D> {
+public abstract class SystemParticipantInputEntityFactory<T extends SystemParticipantInput>
+    extends AssetInputEntityFactory<T> {
 
-  private static final String Q_CHARACTERISTICS = "qCharacteristics";
-
-  public static final String CONTROLLING_EM = "controllingEm";
-
-  protected SystemParticipantInputEntityFactory(Class<? extends T>... allowedClasses) {
-    super(allowedClasses);
-  }
-
-  @Override
-  protected List<Set<String>> getFields(Class<?> entityClass) {
-    List<Set<String>> fields = new ArrayList<>(super.getFields(entityClass));
-    for (Set<String> set : fields) set.add(Q_CHARACTERISTICS);
-
-    List<Set<String>> withEm =
-        fields.stream().map(f -> (Set<String>) expandSet(f, CONTROLLING_EM)).toList();
-
-    fields.addAll(withEm);
-
-    return fields;
+  @SafeVarargs
+  protected SystemParticipantInputEntityFactory(
+      Map<UUID, OperatorInput> operators, Class<? extends T>... allowedClasses) {
+    super(operators, allowedClasses);
   }
 
   @Override
   protected T buildModel(
-      D data, UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
-    NodeInput node = data.getNode();
+      FieldMap data, UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
+    String qCharacteristicsValue = data.getField(Q_CHARACTERISTICS);
+
     ReactivePowerCharacteristic qCharacteristics;
     try {
-      qCharacteristics = ReactivePowerCharacteristic.parse(data.getField(Q_CHARACTERISTICS));
+      qCharacteristics = ReactivePowerCharacteristic.parse(qCharacteristicsValue);
     } catch (ParsingException e) {
       throw new FactoryException(
           "Cannot parse the following reactive power characteristic: '"
-              + data.getField(Q_CHARACTERISTICS)
+              + qCharacteristicsValue
               + "'",
           e);
     }
 
-    return buildModel(data, uuid, id, node, qCharacteristics, operator, operationTime);
+    return buildModel(data, uuid, id, qCharacteristics, operator, operationTime);
   }
 
   /**
-   * Creates SystemParticipantInput entity with given parameters
+   * Creates SystemParticipantInput entity with given parameters.
    *
-   * @param data entity data
+   * @param data field data
    * @param uuid UUID of the input entity
    * @param id ID
-   * @param node Node that the asset is connected to
    * @param qCharacteristics Description of a reactive power characteristic
    * @param operator Operator of the asset
    * @param operationTime time in which the entity is operated
    * @return newly created asset object
    */
   protected abstract T buildModel(
-      D data,
+      FieldMap data,
       UUID uuid,
       String id,
-      NodeInput node,
       ReactivePowerCharacteristic qCharacteristics,
       OperatorInput operator,
       OperationTime operationTime);

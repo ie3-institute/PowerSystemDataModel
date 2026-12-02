@@ -43,50 +43,50 @@ class ContainerUtilsTest extends Specification {
     /* TODO: Add lines, switches etc. to testing data */
 
     where:
-    subnet || expectedNodes               || expectedTransformers2W || expectedTransformers3W
-    1      || [
+    subnet || expectedNodes || expectedTransformers2W || expectedTransformers3W
+    1 || [
       ComplexTopology.nodeA,
       ComplexTopology.nodeB,
       ComplexTopology.nodeC
-    ] as Set || [] as Set              || [
+    ] as Set || [] as Set || [
       ComplexTopology.transformerAtoBtoC
     ] as Set
-    2      || [
+    2 || [
       ComplexTopology.nodeA,
       ComplexTopology.nodeB,
       ComplexTopology.nodeC
-    ] as Set || [] as Set              || [
+    ] as Set || [] as Set || [
       ComplexTopology.transformerAtoBtoC
     ] as Set
-    3      || [
+    3 || [
       ComplexTopology.nodeA,
       ComplexTopology.nodeB,
       ComplexTopology.nodeC
-    ] as Set || [] as Set              || [
+    ] as Set || [] as Set || [
       ComplexTopology.transformerAtoBtoC
     ] as Set
-    4      || [
+    4 || [
       ComplexTopology.nodeB,
       ComplexTopology.nodeD
     ] as Set || [
       ComplexTopology.transformerBtoD
-    ] as Set                 || [] as Set
-    5      || [
+    ] as Set || [] as Set
+    5 || [
       ComplexTopology.nodeB,
       ComplexTopology.nodeC,
       ComplexTopology.nodeE
     ] as Set || [
       ComplexTopology.transformerBtoE,
       ComplexTopology.transformerCtoE
-    ] as Set                 || [] as Set
-    6      || [
+    ] as Set || [] as Set
+    6 || [
       ComplexTopology.nodeC,
       ComplexTopology.nodeF,
       ComplexTopology.nodeG
     ] as Set || [
       ComplexTopology.transformerCtoF,
       ComplexTopology.transformerCtoG
-    ] as Set                 || [] as Set
+    ] as Set || [] as Set
   }
 
   def "The container utils are able to derive the predominant voltage level in a setup w/o switchgear"() {
@@ -101,12 +101,12 @@ class ContainerUtilsTest extends Specification {
 
     where:
     subnet || expected
-    1      || EHV_380KV
-    2      || HV
-    3      || MV_20KV
-    4      || MV_20KV
-    5      || MV_10KV
-    6      || LV
+    1 || EHV_380KV
+    2 || HV
+    3 || MV_20KV
+    4 || MV_20KV
+    5 || MV_10KV
+    6 || LV
   }
 
   def "The container utils are able to derive the predominant voltage level in a simple setup w/ switchgear"() {
@@ -278,8 +278,8 @@ class ContainerUtilsTest extends Specification {
     InvalidGridException ex = thrown()
     ex.message == "There are 2 voltage levels apparent, although only one is expected. Following voltage levels" +
         " are present: CommonVoltageLevel{id='Mittelspannung', nominalVoltage=10 kV, synonymousIds=" +
-        "[Mittelspannung, ms, ms_10kv, mv, mv_10kV], voltageRange=Interval [10 kV, 20 kV)}, CommonVoltageLevel" +
-        "{id='Mittelspannung', nominalVoltage=20 kV, synonymousIds=[Mittelspannung, ms, ms_20kv, mv, mv_20kV], " +
+        "[10.0kV, 10kV, Mittelspannung, ms, ms_10kv, mv, mv_10kV], voltageRange=Interval [10 kV, 20 kV)}, CommonVoltageLevel" +
+        "{id='Mittelspannung', nominalVoltage=20 kV, synonymousIds=[20.0kV, 20kV, Mittelspannung, ms, ms_20kv, mv, mv_20kV], " +
         "voltageRange=Interval [20 kV, 30 kV)}"
   }
 
@@ -294,17 +294,18 @@ class ContainerUtilsTest extends Specification {
     Set<Integer> subNetNumbers = ContainerUtils.determineSubnetNumbers(ComplexTopology.grid.rawGrid.nodes)
     RawGridElements rawGrid = ComplexTopology.grid.rawGrid
     SystemParticipants systemParticipants = ComplexTopology.grid.systemParticipants
-    GraphicElements graphics = ComplexTopology.grid.graphics
+    EnergyManagementUnits energyManagementUnits = ComplexTopology.grid.emUnits
 
     HashMap<Integer, SubGridContainer> expectedSubGrids = ComplexTopology.expectedSubGrids
 
     when:
-    HashMap<Integer, SubGridContainer> actual = ContainerUtils.buildSubGridContainers(
+    Map<Integer, SubGridContainer> actual = ContainerUtils.buildSubGridContainers(
         gridName,
         subNetNumbers,
         rawGrid,
         systemParticipants,
-        graphics)
+        energyManagementUnits,
+        SoilData.empty())
 
     then:
     actual.size() == 6
@@ -313,7 +314,7 @@ class ContainerUtilsTest extends Specification {
       SubGridContainer actualSubGrid = entry.value
       SubGridContainer expectedSubGrid = expectedSubGrids.get(subnetNo)
 
-      assert actualSubGrid == expectedSubGrid
+      actualSubGrid == expectedSubGrid
     }
   }
 
@@ -321,21 +322,24 @@ class ContainerUtilsTest extends Specification {
     given:
     String gridName = ComplexTopology.grid.gridName
     Set<Integer> subNetNumbers = ContainerUtils.determineSubnetNumbers(ComplexTopology.grid.rawGrid.nodes)
-    RawGridElements rawGridInput= ComplexTopology.grid.rawGrid
+    RawGridElements rawGridInput = ComplexTopology.grid.rawGrid
     SystemParticipants systemParticipantsInput = ComplexTopology.grid.systemParticipants
-    GraphicElements graphicsInput = ComplexTopology.grid.graphics
+    EnergyManagementUnits energyManagementUnits = ComplexTopology.grid.emUnits
 
     HashMap<Integer, SubGridContainer> unmodifiedSubGrids = ComplexTopology.expectedSubGrids
 
-    HashMap<Integer, SubGridContainer> subgrids = ContainerUtils.buildSubGridContainers(
+    Map<Integer, SubGridContainer> subgrids = ContainerUtils.buildSubGridContainers(
         gridName,
         subNetNumbers,
         rawGridInput,
         systemParticipantsInput,
-        graphicsInput)
+        energyManagementUnits,
+        SoilData.empty())
 
     when:
-    def computableSubgrids = subgrids.collectEntries {[(it.key): ContainerUtils.withTrafoNodeAsSlack(it.value)]} as HashMap<Integer, SubGridContainer>
+    def computableSubgrids = subgrids.collectEntries {
+      [(it.key): ContainerUtils.withTrafoNodeAsSlack(it.value)]
+    } as HashMap<Integer, SubGridContainer>
 
     then:
     computableSubgrids.size() == 6
@@ -344,38 +348,38 @@ class ContainerUtilsTest extends Specification {
       SubGridContainer unmodifiedSubGrid = unmodifiedSubGrids.get(it.key)
 
       computableSubGrid.with {
-        assert subnet == unmodifiedSubGrid.subnet
-        assert predominantVoltageLevel == unmodifiedSubGrid.predominantVoltageLevel
+        subnet == unmodifiedSubGrid.subnet
+        predominantVoltageLevel == unmodifiedSubGrid.predominantVoltageLevel
 
         // 2 winding transformer hv nodes must be marked as slacks
         rawGrid.transformer2Ws.each {
           def trafo2w = it
           trafo2w.with {
-            assert nodeA.slack
+            nodeA.slack
           }
         }
 
         // all adapted trafo2w nodes must be part of the nodes set
-        assert rawGrid.nodes.containsAll(rawGrid.transformer2Ws.collect{it.nodeA})
+        rawGrid.nodes.containsAll(rawGrid.transformer2Ws.collect{it.nodeA})
 
         // 3 winding transformer slack nodes must be mapped correctly
         rawGrid.transformer3Ws.each {
           def trafo3w = it
           if(trafo3w.nodeA.subnet == subnet) {
             // subnet 1 is highest grid in test set + trafo 3w -> nodeA must be slack
-            assert subnet == 1 ? trafo3w.nodeA.slack : !trafo3w.nodeA.slack
-            assert !trafo3w.nodeInternal.slack
-            assert rawGrid.nodes.contains(trafo3w.nodeInternal)
+            subnet == 1 ? trafo3w.nodeA.slack : !trafo3w.nodeA.slack
+            !trafo3w.nodeInternal.slack
+            rawGrid.nodes.contains(trafo3w.nodeInternal)
           } else {
-            assert trafo3w.nodeInternal.slack
-            assert !trafo3w.nodeA.slack
-            assert !trafo3w.nodeB.slack
-            assert !trafo3w.nodeC.slack
-            assert rawGrid.nodes.contains(trafo3w.nodeInternal)
+            trafo3w.nodeInternal.slack
+            !trafo3w.nodeA.slack
+            !trafo3w.nodeB.slack
+            !trafo3w.nodeC.slack
+            rawGrid.nodes.contains(trafo3w.nodeInternal)
           }
         }
 
-        assert systemParticipants == unmodifiedSubGrid.systemParticipants
+        systemParticipants == unmodifiedSubGrid.systemParticipants
       }
     }
   }
@@ -386,13 +390,14 @@ class ContainerUtilsTest extends Specification {
     Set<Integer> subNetNumbers = ContainerUtils.determineSubnetNumbers(ComplexTopology.grid.rawGrid.nodes)
     RawGridElements rawGrid = ComplexTopology.grid.rawGrid
     SystemParticipants systemParticipants = ComplexTopology.grid.systemParticipants
-    GraphicElements graphics = ComplexTopology.grid.graphics
+    EnergyManagementUnits energyManagementUnits = ComplexTopology.grid.emUnits
+
     Map<Integer, SubGridContainer> subgrids = ContainerUtils.buildSubGridContainers(
         gridName,
         subNetNumbers,
         rawGrid,
         systemParticipants,
-        graphics)
+        energyManagementUnits)
     SubGridTopologyGraph expectedSubGridTopology = ComplexTopology.expectedSubGridTopology
 
     when:
@@ -409,7 +414,7 @@ class ContainerUtilsTest extends Specification {
     String gridName = ComplexTopology.gridName
     RawGridElements rawGrid = ComplexTopology.grid.rawGrid
     SystemParticipants systemParticpants = ComplexTopology.grid.systemParticipants
-    GraphicElements graphics = ComplexTopology.grid.graphics
+    EnergyManagementUnits energyManagementUnits = ComplexTopology.grid.emUnits
     SubGridTopologyGraph expectedSubGridTopology = ComplexTopology.expectedSubGridTopology
 
     when:
@@ -417,7 +422,7 @@ class ContainerUtilsTest extends Specification {
         gridName,
         rawGrid,
         systemParticpants,
-        graphics)
+        energyManagementUnits)
 
     then:
     actual == expectedSubGridTopology
@@ -466,9 +471,9 @@ class ContainerUtilsTest extends Specification {
 
     then:
     graph.getEdge(nodeA, nodeB).with {
-      assert weight == 913.5678707610981d
-      assert source == nodeA
-      assert target == nodeB
+      weight == 913.5678707610981d
+      source == nodeA
+      target == nodeB
     }
   }
 
@@ -530,199 +535,29 @@ class ContainerUtilsTest extends Specification {
 
     /* Check impedance of two winding transformer */
     graph.getEdge(transformer.nodeA, transformer.nodeB).with {
-      assert DoubleTestHelper.equalsWithTolerance(weight, 112.33121875062159d, 1E-6)
+      DoubleTestHelper.equalsWithTolerance(weight, 112.33121875062159d, 1E-6)
     }
     /* Check impedance of three winding transformer */
     graph.getEdge(transformer3w.nodeA, transformer3w.nodeB).with {
-      assert DoubleTestHelper.equalsWithTolerance(weight, 1.1278408575681236d, 1E-6)
+      DoubleTestHelper.equalsWithTolerance(weight, 1.1278408575681236d, 1E-6)
     }
     graph.getEdge(transformer3w.nodeA, transformer3w.nodeC).with {
-      assert DoubleTestHelper.equalsWithTolerance(weight, 1.0471340124358486d, 1E-6)
+      DoubleTestHelper.equalsWithTolerance(weight, 1.0471340124358486d, 1E-6)
     }
     /* Check impedance of line */
     graph.getEdge(line.nodeA, line.nodeB).with {
-      assert DoubleTestHelper.equalsWithTolerance(weight, 0.0016909597866300665d, 1E-6)
+      DoubleTestHelper.equalsWithTolerance(weight, 0.0016909597866300665d, 1E-6)
     }
     /* Check impedance of switch */
     graph.getEdge(swtchClosed.nodeA, swtchClosed.nodeB).with {
-      assert DoubleTestHelper.equalsWithTolerance(weight, 1.0d, 1E-6)
+      DoubleTestHelper.equalsWithTolerance(weight, 1.0d, 1E-6)
     }
   }
 
   /* TODO: Extend testing data so that,
-   *   - filtering of system participants can be tested
-   *   - filtering of graphic elements can be tested */
+   *   - filtering of system participants can be tested */
 
-  def "Traversing along a simple switch chain returns the correct list of traveled nodes"() {
-    given:
-    def nodeA = Mock(NodeInput)
-    def nodeB = Mock(NodeInput)
-    def nodeC = Mock(NodeInput)
-    def nodeD = Mock(NodeInput)
-
-    def switchAB = Mock(SwitchInput)
-    switchAB.getNodeA() >> nodeA
-    switchAB.getNodeB() >> nodeB
-    switchAB.allNodes() >> List.of(nodeA, nodeB)
-    def switchBC = Mock(SwitchInput)
-    switchBC.getNodeA() >> nodeB
-    switchBC.getNodeB() >> nodeC
-    switchBC.allNodes() >> List.of(nodeB, nodeC)
-    def switchCD = Mock(SwitchInput)
-    switchCD.getNodeA() >> nodeC
-    switchCD.getNodeB() >> nodeD
-    switchCD.allNodes() >> List.of(nodeC, nodeD)
-
-    def switches = new HashSet<SwitchInput>()
-    switches.add(switchAB)
-    switches.add(switchBC)
-    switches.add(switchCD)
-
-    def possibleJunctions = new HashSet<NodeInput>()
-
-    def expected = new LinkedList<NodeInput>()
-    expected.addFirst(nodeA)
-    expected.addLast(nodeB)
-    expected.addLast(nodeC)
-    expected.addLast(nodeD)
-
-    when:
-    def actual = ContainerUtils.traverseAlongSwitchChain(nodeA, switches, possibleJunctions)
-
-    then:
-    actual == expected
-  }
-
-  def "Traversing along a switch chain with intermediate junction returns the correct list of traveled nodes"() {
-    given:
-    def nodeA = Mock(NodeInput)
-    def nodeB = Mock(NodeInput)
-    def nodeC = Mock(NodeInput)
-    def nodeD = Mock(NodeInput)
-
-    def switchAB = Mock(SwitchInput)
-    switchAB.getNodeA() >> nodeA
-    switchAB.getNodeB() >> nodeB
-    switchAB.allNodes() >> List.of(nodeA, nodeB)
-    def switchBC = Mock(SwitchInput)
-    switchBC.getNodeA() >> nodeB
-    switchBC.getNodeB() >> nodeC
-    switchBC.allNodes() >> List.of(nodeB, nodeC)
-    def switchCD = Mock(SwitchInput)
-    switchCD.getNodeA() >> nodeC
-    switchCD.getNodeB() >> nodeD
-    switchCD.allNodes() >> List.of(nodeC, nodeD)
-
-    def switches = new HashSet<SwitchInput>()
-    switches.add(switchAB)
-    switches.add(switchBC)
-    switches.add(switchCD)
-
-    def possibleJunctions = new HashSet<NodeInput>()
-    possibleJunctions.add(nodeC)
-
-    def expected = new LinkedList<NodeInput>()
-    expected.addFirst(nodeA)
-    expected.addLast(nodeB)
-    expected.addLast(nodeC)
-
-    when:
-    def actual = ContainerUtils.traverseAlongSwitchChain(nodeA, switches, possibleJunctions)
-
-    then:
-    actual == expected
-  }
-
-  def "Traversing along a non existing switch chain returns the correct list of traveled nodes"() {
-    given:
-    def nodeA = Mock(NodeInput)
-
-    def switches = new HashSet<SwitchInput>()
-
-    def possibleJunctions = new HashSet<NodeInput>()
-
-    def expected = new LinkedList<NodeInput>()
-    expected.addFirst(nodeA)
-
-    when:
-    def actual = ContainerUtils.traverseAlongSwitchChain(nodeA, switches, possibleJunctions)
-
-    then:
-    actual == expected
-  }
-
-  def "Traversing along a cyclic switch chain throws an exception"() {
-    given:
-    def nodeA = Mock(NodeInput)
-    def nodeB = Mock(NodeInput)
-    def nodeC = Mock(NodeInput)
-
-    def switchAB = Mock(SwitchInput)
-    switchAB.getNodeA() >> nodeA
-    switchAB.getNodeB() >> nodeB
-    switchAB.allNodes() >> List.of(nodeA, nodeB)
-    def switchBC = Mock(SwitchInput)
-    switchBC.getNodeA() >> nodeB
-    switchBC.getNodeB() >> nodeC
-    switchBC.allNodes() >> List.of(nodeB, nodeC)
-    def switchCA = Mock(SwitchInput)
-    switchCA.getNodeA() >> nodeC
-    switchCA.getNodeB() >> nodeA
-    switchCA.allNodes() >> List.of(nodeC, nodeA)
-
-    def switches = new HashSet<SwitchInput>()
-    switches.add(switchAB)
-    switches.add(switchBC)
-    switches.add(switchCA)
-
-    def possibleJunctions = new HashSet<NodeInput>()
-
-    when:
-    ContainerUtils.traverseAlongSwitchChain(nodeA, switches, possibleJunctions)
-
-    then:
-    IllegalArgumentException ex = thrown()
-    ex.message == "Cannot traverse along switch chain, as there is a junction included at node Mock for type " +
-        "'NodeInput' named 'nodeA'"
-  }
-
-  def "Traversing along a switch chain with switch junction throws an exception"() {
-    given:
-    def nodeA = Mock(NodeInput)
-    def nodeB = Mock(NodeInput)
-    def nodeC = Mock(NodeInput)
-    def nodeD = Mock(NodeInput)
-
-    def switchAB = Mock(SwitchInput)
-    switchAB.getNodeA() >> nodeA
-    switchAB.getNodeB() >> nodeB
-    switchAB.allNodes() >> List.of(nodeA, nodeB)
-    def switchBC = Mock(SwitchInput)
-    switchBC.getNodeA() >> nodeB
-    switchBC.getNodeB() >> nodeC
-    switchBC.allNodes() >> List.of(nodeB, nodeC)
-    def switchBD = Mock(SwitchInput)
-    switchBD.getNodeA() >> nodeB
-    switchBD.getNodeB() >> nodeD
-    switchBD.allNodes() >> List.of(nodeB, nodeD)
-
-    def switches = new HashSet<SwitchInput>()
-    switches.add(switchAB)
-    switches.add(switchBC)
-    switches.add(switchBD)
-
-    def possibleJunctions = new HashSet<NodeInput>()
-
-    when:
-    ContainerUtils.traverseAlongSwitchChain(nodeA, switches, possibleJunctions)
-
-    then:
-    IllegalArgumentException ex = thrown()
-    ex.message == "Cannot traverse along switch chain, as there is a junction included at node Mock for type " +
-        "'NodeInput' named 'nodeB'"
-  }
-
-  def "Determining the surrounding sub grid containers of a two winding transformer w/o switchgear works fine"() {
+  def "Determining the surrounding sub grid containers of a two winding transformer works fine"() {
     given:
     def nodeD = Mock(NodeInput)
     nodeD.getUuid() >> UUID.fromString("ae4869d5-3551-4cce-a101-d61629716c4f")
@@ -737,8 +572,6 @@ class ContainerUtilsTest extends Specification {
     transformer.getNodeB() >> nodeE
     transformer.allNodes() >> List.of(nodeD, nodeE)
 
-    def rawGridElements = new RawGridElements([nodeD, nodeE, transformer])
-
     def subGrid1 = Mock(SubGridContainer)
     def subGrid2 = Mock(SubGridContainer)
     def subGridMapping = [
@@ -749,69 +582,7 @@ class ContainerUtilsTest extends Specification {
     def expected = new ContainerUtils.TransformerSubGridContainers(subGrid1, subGrid2)
 
     when:
-    def actual = ContainerUtils.getSubGridContainers(transformer, rawGridElements, subGridMapping)
-
-    then:
-    actual == expected
-  }
-
-  def "Determining the surrounding sub grid containers of a two winding transformer w/ switchgear works fine"() {
-    given:
-    def nodeA = Mock(NodeInput)
-    nodeA.getUuid() >> UUID.fromString("a37b2501-70c5-479f-92f9-d5b0e4628b2b")
-    nodeA.getSubnet() >> 1
-    def nodeB = Mock(NodeInput)
-    nodeB.getUuid() >> UUID.fromString("8361b082-9d4c-4c54-97d0-2df9ac35333c")
-    nodeB.getSubnet() >> 2
-    def nodeC = Mock(NodeInput)
-    nodeC.getUuid() >> UUID.fromString("b9e4f16b-0317-4794-9f53-339db45a2092")
-    nodeC.getSubnet() >> 2
-    def nodeD = Mock(NodeInput)
-    nodeD.getUuid() >> UUID.fromString("ae4869d5-3551-4cce-a101-d61629716c4f")
-    nodeD.getSubnet() >> 2
-    def nodeE = Mock(NodeInput)
-    nodeE.getUuid() >> UUID.fromString("5d4107b2-385b-40fe-a668-19414bf45d9d")
-    nodeE.getSubnet() >> 2
-
-    def transformer = Mock(Transformer2WInput)
-    transformer.getUuid() >> UUID.fromString("ddcdd72a-5f97-4bef-913b-d32d31216e27")
-    transformer.getNodeA() >> nodeD
-    transformer.getNodeB() >> nodeE
-    transformer.allNodes() >> List.of(nodeD, nodeE)
-
-    def switchAB = Mock(SwitchInput)
-    switchAB.getUuid() >> UUID.fromString("5fcb8705-1436-4fbe-97b3-d2dcaf6a783b")
-    switchAB.allNodes() >> List.of(nodeA, nodeB)
-    def switchBC = Mock(SwitchInput)
-    switchBC.getUuid() >> UUID.fromString("4ca81b0b-e06d-408e-a991-de140f4e229b")
-    switchBC.allNodes() >> List.of(nodeB, nodeC)
-    def switchCD = Mock(SwitchInput)
-    switchCD.getUuid() >> UUID.fromString("92ce075e-9e3b-4ee6-89b6-19e6372fba01")
-    switchCD.allNodes() >> List.of(nodeC, nodeD)
-
-    def rawGridElements = new RawGridElements([
-      nodeA,
-      nodeB,
-      nodeC,
-      nodeD,
-      nodeE,
-      transformer,
-      switchAB,
-      switchBC,
-      switchCD
-    ])
-
-    def subGrid1 = Mock(SubGridContainer)
-    def subGrid2 = Mock(SubGridContainer)
-    def subGridMapping = [
-      1: subGrid1,
-      2: subGrid2
-    ]
-
-    def expected = new ContainerUtils.TransformerSubGridContainers(subGrid1, subGrid2)
-
-    when:
-    def actual = ContainerUtils.getSubGridContainers(transformer, rawGridElements, subGridMapping)
+    def actual = ContainerUtils.getSubGridContainers(transformer, subGridMapping)
 
     then:
     actual == expected

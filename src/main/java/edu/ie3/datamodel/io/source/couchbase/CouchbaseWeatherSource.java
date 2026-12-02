@@ -5,42 +5,45 @@
 */
 package edu.ie3.datamodel.io.source.couchbase;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.TIME;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.WEATHER_COORDINATE_ID;
+
 import com.couchbase.client.core.error.DecodingFailureException;
 import com.couchbase.client.core.error.DocumentNotFoundException;
 import com.couchbase.client.java.json.JsonObject;
 import com.couchbase.client.java.kv.GetResult;
 import com.couchbase.client.java.query.QueryResult;
+import edu.ie3.datamodel.exceptions.NoDataException;
+import edu.ie3.datamodel.exceptions.SourceException;
+import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.connectors.CouchbaseConnector;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.io.factory.timeseries.TimeBasedWeatherValueData;
 import edu.ie3.datamodel.io.factory.timeseries.TimeBasedWeatherValueFactory;
+import edu.ie3.datamodel.io.naming.FieldNamingStrategy;
 import edu.ie3.datamodel.io.source.IdCoordinateSource;
 import edu.ie3.datamodel.io.source.WeatherSource;
 import edu.ie3.datamodel.models.timeseries.individual.IndividualTimeSeries;
 import edu.ie3.datamodel.models.timeseries.individual.TimeBasedValue;
 import edu.ie3.datamodel.models.value.WeatherValue;
+import edu.ie3.util.TimeUtil;
 import edu.ie3.util.interval.ClosedInterval;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.tuple.Pair;
 import org.locationtech.jts.geom.Point;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** Couchbase Source for weather data */
 public class CouchbaseWeatherSource extends WeatherSource {
-  private static final Logger logger = LoggerFactory.getLogger(CouchbaseWeatherSource.class);
-  private static final String DEFAULT_TIMESTAMP_PATTERN = "yyyy-MM-dd'T'HH:mm:ssxxx";
   /** The start of the document key, comparable to a table name in relational databases */
   private static final String DEFAULT_KEY_PREFIX = "weather";
 
   private final String keyPrefix;
   private final CouchbaseConnector connector;
   private final String coordinateIdColumnName;
-  private final String timeStampPattern;
 
   /**
    * Instantiate a weather source utilising a connection to a couchbase instance obtained via the
@@ -53,21 +56,13 @@ public class CouchbaseWeatherSource extends WeatherSource {
    *     coordinate identifier
    * @param weatherFactory Factory to transfer field to value mapping into actual java object
    *     instances
-   * @param timeStampPattern Pattern of time stamps to parse
    */
   public CouchbaseWeatherSource(
       CouchbaseConnector connector,
       IdCoordinateSource coordinateSource,
       String coordinateIdColumnName,
-      TimeBasedWeatherValueFactory weatherFactory,
-      String timeStampPattern) {
-    this(
-        connector,
-        coordinateSource,
-        coordinateIdColumnName,
-        DEFAULT_KEY_PREFIX,
-        weatherFactory,
-        timeStampPattern);
+      TimeBasedWeatherValueFactory weatherFactory) {
+    this(connector, coordinateSource, coordinateIdColumnName, DEFAULT_KEY_PREFIX, weatherFactory);
   }
 
   /**
@@ -81,31 +76,28 @@ public class CouchbaseWeatherSource extends WeatherSource {
    * @param keyPrefix Prefix of entries, that belong to weather
    * @param weatherFactory Factory to transfer field to value mapping into actual java object
    *     instances
-   * @param timeStampPattern Pattern of time stamps to parse
    */
   public CouchbaseWeatherSource(
       CouchbaseConnector connector,
       IdCoordinateSource idCoordinateSource,
       String coordinateIdColumnName,
       String keyPrefix,
-      TimeBasedWeatherValueFactory weatherFactory,
-      String timeStampPattern) {
+      TimeBasedWeatherValueFactory weatherFactory) {
     super(idCoordinateSource, weatherFactory);
     this.connector = connector;
     this.coordinateIdColumnName = coordinateIdColumnName;
     this.keyPrefix = keyPrefix;
-    this.timeStampPattern = timeStampPattern;
   }
 
   @Override
-  public Optional<Set<String>> getSourceFields() {
-    return connector.getSourceFields();
+  public void validate() throws ValidationException {
+    validate(getInputClass(), connector::getSourceFields);
   }
 
   @Override
   public Map<Point, IndividualTimeSeries<WeatherValue>> getWeather(
-      ClosedInterval<ZonedDateTime> timeInterval) {
-    logger.warn(
+      ClosedInterval<ZonedDateTime> timeInterval) throws SourceException, NoDataException {
+    log.warn(
         "By not providing coordinates you are forcing couchbase to check all possible coordinates one by one."
             + " This is not very performant. Please consider providing specific coordinates instead.");
     return getWeather(timeInterval, idCoordinateSource.getAllCoordinates());
@@ -113,61 +105,136 @@ public class CouchbaseWeatherSource extends WeatherSource {
 
   @Override
   public Map<Point, IndividualTimeSeries<WeatherValue>> getWeather(
-      ClosedInterval<ZonedDateTime> timeInterval, Collection<Point> coordinates) {
-    HashMap<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = new HashMap<>();
+      ClosedInterval<ZonedDateTime> timeInterval, Collection<Point> coordinates)
+      throws SourceException, NoDataException {
+
+    if (coordinates.isEmpty())
+      throw new NoDataException("No coordinates provided for weather data query.");
+
+    List<Point> unknownCoordinates = new ArrayList<>();
     for (Point coordinate : coordinates) {
-      Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
-      if (coordinateId.isPresent()) {
-        String query = createQueryStringForIntervalAndCoordinate(timeInterval, coordinateId.get());
-        CompletableFuture<QueryResult> futureResult = connector.query(query);
-        QueryResult queryResult = futureResult.join();
-        List<JsonObject> jsonWeatherInputs = Collections.emptyList();
-        try {
-          jsonWeatherInputs = queryResult.rowsAsObject();
-        } catch (DecodingFailureException ex) {
-          logger.error("Querying weather inputs failed!", ex);
-        }
-        if (jsonWeatherInputs != null && !jsonWeatherInputs.isEmpty()) {
-          Set<TimeBasedValue<WeatherValue>> weatherInputs =
-              jsonWeatherInputs.stream()
-                  .map(this::toTimeBasedWeatherValue)
-                  .flatMap(Optional::stream)
-                  .collect(Collectors.toSet());
-          IndividualTimeSeries<WeatherValue> weatherTimeSeries =
-              new IndividualTimeSeries<>(weatherInputs);
-          coordinateToTimeSeries.put(coordinate, weatherTimeSeries);
-        }
-      } else logger.warn("Unable to match coordinate {} to a coordinate ID", coordinate);
+      if (idCoordinateSource.getId(coordinate).isEmpty()) {
+        unknownCoordinates.add(coordinate);
+      }
     }
-    return coordinateToTimeSeries;
+
+    if (!unknownCoordinates.isEmpty())
+      log.warn(
+          "Unable to find coordinate IDs for the following coordinates, skipping: {}",
+          unknownCoordinates);
+
+    HashMap<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = new HashMap<>();
+    for (Point coordinate :
+        coordinates.stream().filter(c -> !unknownCoordinates.contains(c)).toList()) {
+      int coordinateId = idCoordinateSource.getId(coordinate).orElseThrow();
+      String query = createQueryStringForIntervalAndCoordinate(timeInterval, coordinateId);
+      CompletableFuture<QueryResult> futureResult = connector.query(query);
+      QueryResult queryResult = futureResult.join();
+      List<JsonObject> jsonWeatherInputs;
+      try {
+        jsonWeatherInputs = queryResult.rowsAsObject();
+      } catch (DecodingFailureException ex) {
+        log.warn("Failed to decode weather data for coordinate {}, skipping.", coordinate, ex);
+        continue;
+      }
+      if (jsonWeatherInputs != null && !jsonWeatherInputs.isEmpty()) {
+        Set<TimeBasedValue<WeatherValue>> weatherInputs = new HashSet<>();
+        for (JsonObject jsonWeatherInput : jsonWeatherInputs) {
+          toTimeBasedWeatherValue(jsonWeatherInput).ifPresent(weatherInputs::add);
+        }
+        IndividualTimeSeries<WeatherValue> weatherTimeSeries =
+            new IndividualTimeSeries<>(weatherInputs);
+        coordinateToTimeSeries.put(coordinate, weatherTimeSeries);
+      }
+    }
+    return validateAndWarnMissing(coordinateToTimeSeries, coordinates, timeInterval);
   }
 
   @Override
-  public Optional<TimeBasedValue<WeatherValue>> getWeather(ZonedDateTime date, Point coordinate) {
+  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, Point coordinate)
+      throws SourceException, NoDataException {
     Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
     if (coordinateId.isEmpty()) {
-      logger.warn("Unable to match coordinate {} to a coordinate ID", coordinate);
-      return Optional.empty();
+      throw new NoDataException("No coordinate ID found for the given point: " + coordinate);
     }
     try {
       CompletableFuture<GetResult> futureResult =
           connector.get(generateWeatherKey(date, coordinateId.get()));
       GetResult getResult = futureResult.join();
       JsonObject jsonWeatherInput = getResult.contentAsObject();
-      return toTimeBasedWeatherValue(jsonWeatherInput);
+      return toTimeBasedWeatherValue(jsonWeatherInput)
+          .orElseThrow(() ->
+              new NoDataException(
+                  "No valid weather data found for the given date and coordinate."));
     } catch (DecodingFailureException ex) {
-      logger.error("Decoding to TimeBasedWeatherValue failed!", ex);
-      return Optional.empty();
+      throw new SourceException(
+          "Failed to decode weather data for coordinate " + coordinate + " and date " + date, ex);
     } catch (DocumentNotFoundException ex) {
-      return Optional.empty();
+      return getLastKnownWeather(date, coordinate, coordinateId.get());
     } catch (CompletionException ex) {
-      if (ex.getCause() instanceof DocumentNotFoundException) return Optional.empty();
-      else throw ex;
+      if (ex.getCause() instanceof DocumentNotFoundException) {
+        return getLastKnownWeather(date, coordinate, coordinateId.get());
+      }
+      throw new SourceException(
+          "Unexpected completion exception while retrieving weather data for coordinate "
+              + coordinate
+              + " and date "
+              + date,
+          ex);
     }
   }
 
+  private TimeBasedValue<WeatherValue> getLastKnownWeather(
+      ZonedDateTime date, Point coordinate, Integer coordinateId)
+      throws SourceException, NoDataException {
+    return applyFallbackOrThrow(date, coordinate, queryLastWeatherBefore(date, coordinateId));
+  }
+
+  /**
+   * Queries for the two most recent weather documents stored before the given date for a
+   * coordinate. The second entry is used to infer the time step size for the fallback check.
+   *
+   * @param date the upper bound (exclusive) for the document timestamp
+   * @param coordinateId the coordinate ID
+   * @return a list of up to two weather values ordered by time descending, or empty if none exist
+   */
+  private List<TimeBasedValue<WeatherValue>> queryLastWeatherBefore(
+      ZonedDateTime date, Integer coordinateId) throws SourceException {
+    String upperKey = generateWeatherKey(date, coordinateId);
+    String lowerKey = keyPrefix + "::" + coordinateId + "::";
+    String query =
+        "SELECT "
+            + connector.getBucketName()
+            + ".* FROM "
+            + connector.getBucketName()
+            + " WHERE META().id >= '"
+            + lowerKey
+            + "' AND META().id < '"
+            + upperKey
+            + "' ORDER BY META().id DESC LIMIT 2";
+    CompletableFuture<QueryResult> futureResult = connector.query(query);
+    QueryResult queryResult = futureResult.join();
+    try {
+      List<JsonObject> results = queryResult.rowsAsObject();
+      if (results != null && !results.isEmpty()) {
+        List<TimeBasedValue<WeatherValue>> fallbackValues = new ArrayList<>();
+        for (JsonObject result : results) {
+          toTimeBasedWeatherValue(result).ifPresent(fallbackValues::add);
+        }
+        return fallbackValues;
+      }
+    } catch (DecodingFailureException ex) {
+      log.warn(
+          "Failed to decode fallback weather data for coordinate ID {} before {}",
+          coordinateId,
+          date);
+    }
+    return Collections.emptyList();
+  }
+
   @Override
-  public Map<Point, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time) {
+  public Map<Point, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time)
+      throws SourceException {
     String query = createQueryStringForFollowingTimeKeys(time);
     CompletableFuture<QueryResult> futureResult = connector.query(query);
     QueryResult queryResult = futureResult.join();
@@ -175,24 +242,23 @@ public class CouchbaseWeatherSource extends WeatherSource {
     try {
       jsonWeatherInputs = queryResult.rowsAsObject();
     } catch (DecodingFailureException ex) {
-      logger.error("Querying weather inputs failed!", ex);
+      log.error("Querying weather inputs failed!", ex);
     }
     if (jsonWeatherInputs != null && !jsonWeatherInputs.isEmpty()) {
-      return groupTime(
-          jsonWeatherInputs.stream()
-              .map(
-                  json -> {
-                    int coordinateId = json.getInt(COORDINATE_ID);
-                    Optional<Point> coordinate = idCoordinateSource.getCoordinate(coordinateId);
-                    ZonedDateTime timestamp =
-                        weatherFactory.toZonedDateTime(
-                            json.getString(weatherFactory.getTimeFieldString()));
-                    if (coordinate.isEmpty()) {
-                      log.warn("Unable to match coordinate ID {} to a point", coordinateId);
-                    }
-                    return Pair.of(coordinate, timestamp);
-                  })
-              .filter(value -> value.getValue().isAfter(time)));
+      List<Pair<Optional<Point>, ZonedDateTime>> timeKeys = new ArrayList<>();
+
+      for (JsonObject json : jsonWeatherInputs) {
+        int coordinateId = json.getInt(WEATHER_COORDINATE_ID);
+        Optional<Point> coordinate = idCoordinateSource.getCoordinate(coordinateId);
+        ZonedDateTime timestamp =
+            weatherFactory.toZonedDateTime(json.getString(FieldNamingStrategy.TIME));
+        if (coordinate.isEmpty()) {
+          log.warn("Unable to match coordinate ID {} to a point", coordinateId);
+        }
+        timeKeys.add(Pair.of(coordinate, timestamp));
+      }
+
+      return groupTime(timeKeys.stream().filter(value -> value.getValue().isAfter(time)));
     }
     return Collections.emptyMap();
   }
@@ -208,7 +274,7 @@ public class CouchbaseWeatherSource extends WeatherSource {
   private String generateWeatherKey(ZonedDateTime time, Integer coordinateId) {
     String key = keyPrefix + "::";
     key += coordinateId + "::";
-    key += time.format(DateTimeFormatter.ofPattern(timeStampPattern));
+    key += time.format(TimeUtil.withDefaults.getDateTimeFormatter());
     return key;
   }
 
@@ -231,6 +297,57 @@ public class CouchbaseWeatherSource extends WeatherSource {
     return basicQuery + whereClause;
   }
 
+  @Override
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, Point coordinate)
+      throws SourceException {
+    Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
+    if (coordinateId.isEmpty()) {
+      return Collections.emptyList();
+    }
+    String query = createQueryStringForFollowingTimeKeysAndCoordinate(time, coordinateId.get());
+    CompletableFuture<QueryResult> futureResult = connector.query(query);
+    QueryResult queryResult = futureResult.join();
+    List<JsonObject> jsonInputs;
+    try {
+      jsonInputs = queryResult.rowsAsObject();
+    } catch (DecodingFailureException ex) {
+      log.warn("Failed to decode time keys for coordinate {}", coordinate);
+      return Collections.emptyList();
+    }
+    if (jsonInputs == null || jsonInputs.isEmpty()) {
+      return Collections.emptyList();
+    }
+    return jsonInputs.stream()
+        .map(json -> weatherFactory.toZonedDateTime(json.getString(TIME)))
+        .filter(Objects::nonNull)
+        .filter(t -> t.isAfter(time))
+        .sorted()
+        .toList();
+  }
+
+  /**
+   * Create a query string to search for all time keys after the given time for a specific
+   * coordinate.
+   *
+   * @param time given timestamp (exclusive lower bound)
+   * @param coordinateId the coordinate ID to filter on
+   * @return the query string
+   */
+  private String createQueryStringForFollowingTimeKeysAndCoordinate(
+      ZonedDateTime time, int coordinateId) {
+    return "SELECT a."
+        + TIME
+        + " FROM "
+        + connector.getBucketName()
+        + " AS a WHERE a."
+        + coordinateIdColumnName
+        + " = "
+        + coordinateId
+        + " AND META().id > '"
+        + generateWeatherKey(time, coordinateId)
+        + "'";
+  }
+
   /**
    * Create a query string to search for all time keys that comes after the given time.
    *
@@ -238,7 +355,14 @@ public class CouchbaseWeatherSource extends WeatherSource {
    * @return the query string
    */
   public String createQueryStringForFollowingTimeKeys(ZonedDateTime time) {
-    String basicQuery = "SELECT a.coordinateid, a.time FROM " + connector.getBucketName() + " AS a";
+    String basicQuery =
+        "SELECT a."
+            + coordinateIdColumnName
+            + ", a."
+            + TIME
+            + " FROM "
+            + connector.getBucketName()
+            + " AS a";
     String whereClause = " WHERE META().id > '" + generateWeatherKey(time, 0) + "'";
     return basicQuery + whereClause;
   }
@@ -250,12 +374,13 @@ public class CouchbaseWeatherSource extends WeatherSource {
    * @param jsonObj the JsonObject to convert
    * @return the Data object
    */
-  private Optional<TimeBasedWeatherValueData> toTimeBasedWeatherValueData(JsonObject jsonObj) {
+  private Optional<TimeBasedWeatherValueData> toTimeBasedWeatherValueData(JsonObject jsonObj)
+      throws SourceException {
     Integer coordinateId = jsonObj.getInt(coordinateIdColumnName);
     jsonObj.removeKey(coordinateIdColumnName);
     Optional<Point> coordinate = idCoordinateSource.getCoordinate(coordinateId);
     if (coordinate.isEmpty()) {
-      logger.warn("Unable to match coordinate ID {} to a coordinate", coordinateId);
+      log.warn("Unable to match coordinate ID {} to a coordinate", coordinateId);
       return Optional.empty();
     }
     Map<String, String> fieldToValueMap =
@@ -263,7 +388,8 @@ public class CouchbaseWeatherSource extends WeatherSource {
             .collect(
                 Collectors.toMap(Map.Entry::getKey, entry -> String.valueOf(entry.getValue())));
     fieldToValueMap.putIfAbsent("uuid", UUID.randomUUID().toString());
-    return Optional.of(new TimeBasedWeatherValueData(fieldToValueMap, coordinate.get()));
+    return Optional.of(
+        new TimeBasedWeatherValueData(new FieldMap(fieldToValueMap), coordinate.get()));
   }
 
   /**
@@ -274,11 +400,12 @@ public class CouchbaseWeatherSource extends WeatherSource {
    * @param jsonObj the JsonObject to convert
    * @return an optional weather value
    */
-  private Optional<TimeBasedValue<WeatherValue>> toTimeBasedWeatherValue(JsonObject jsonObj) {
+  private Optional<TimeBasedValue<WeatherValue>> toTimeBasedWeatherValue(JsonObject jsonObj)
+      throws SourceException {
     Optional<TimeBasedWeatherValueData> data = toTimeBasedWeatherValueData(jsonObj);
     if (data.isEmpty()) {
-      logger.warn("Unable to parse json object");
-      logger.debug("The following json could not be parsed:\n{}", jsonObj);
+      log.warn("Unable to parse json object");
+      log.debug("The following json could not be parsed:\n{}", jsonObj);
       return Optional.empty();
     }
     return weatherFactory.get(data.get()).getData();

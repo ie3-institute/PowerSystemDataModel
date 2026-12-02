@@ -5,13 +5,14 @@
 */
 package edu.ie3.datamodel.models.timeseries.repetitive;
 
-import edu.ie3.datamodel.models.profile.LoadProfile;
+import edu.ie3.datamodel.models.profile.PowerProfileKey;
 import edu.ie3.datamodel.models.value.PValue;
 import edu.ie3.datamodel.models.value.load.LoadValues;
 import edu.ie3.datamodel.utils.TimeSeriesUtils;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
+import java.util.function.Supplier;
 import javax.measure.quantity.Energy;
 import javax.measure.quantity.Power;
 import tech.units.indriya.ComparableQuantity;
@@ -21,8 +22,13 @@ import tech.units.indriya.ComparableQuantity;
  */
 public class LoadProfileTimeSeries<V extends LoadValues>
     extends RepetitiveTimeSeries<LoadProfileEntry<V>, V, PValue> {
-  private final LoadProfile loadProfile;
-  private final Map<Integer, V> valueMapping;
+  protected final PowerProfileKey powerProfileKey;
+
+  /**
+   * Load profiles work with a specific time zone. {@link ZonedDateTime} objects for which time is
+   * requested thus need to be converted to this zone first.
+   */
+  protected final ZoneId timeZone;
 
   /**
    * The maximum average power consumption per quarter-hour calculated over all seasons and weekday
@@ -34,20 +40,17 @@ public class LoadProfileTimeSeries<V extends LoadValues>
   private final ComparableQuantity<Energy> profileEnergyScaling;
 
   public LoadProfileTimeSeries(
-      UUID uuid,
-      LoadProfile loadProfile,
+      PowerProfileKey powerProfileKey,
       Set<LoadProfileEntry<V>> entries,
+      Class<V> valueClass,
       ComparableQuantity<Power> maxPower,
-      ComparableQuantity<Energy> profileEnergyScaling) {
-    super(uuid, entries);
-    this.loadProfile = loadProfile;
-    this.valueMapping =
-        entries.stream()
-            .collect(
-                Collectors.toMap(LoadProfileEntry::getQuarterHour, LoadProfileEntry::getValue));
-
+      ComparableQuantity<Energy> profileEnergyScaling,
+      ZoneId timeZone) {
+    super(entries, valueClass, LoadProfileEntry::getQuarterHour);
+    this.powerProfileKey = powerProfileKey;
     this.maxPower = maxPower;
     this.profileEnergyScaling = profileEnergyScaling;
+    this.timeZone = timeZone;
   }
 
   /**
@@ -63,44 +66,39 @@ public class LoadProfileTimeSeries<V extends LoadValues>
     return Optional.ofNullable(profileEnergyScaling);
   }
 
-  /** Returns the {@link LoadProfile}. */
-  public LoadProfile getLoadProfile() {
-    return loadProfile;
+  /** Returns the {@link PowerProfileKey}. */
+  public PowerProfileKey getPowerProfileKey() {
+    return powerProfileKey;
+  }
+
+  /**
+   * Method to get a supplier for the next power value based on the provided input time. Depending
+   * on the implementation the supplier will either always return the same value or each time a
+   * random value. To return one constant value please use {@link #getValue(ZonedDateTime)}.
+   *
+   * @param time Queried time.
+   * @return A supplier for an option on the value at the given time step.
+   */
+  public Supplier<Optional<PValue>> supplyValue(ZonedDateTime time) {
+    return () -> getValue(time);
   }
 
   @Override
-  public Set<LoadProfileEntry<V>> getEntries() {
-    // to ensure that the entries are ordered by their quarter-hour
-    TreeSet<LoadProfileEntry<V>> set =
-        new TreeSet<>(Comparator.comparing(LoadProfileEntry::getQuarterHour));
-    set.addAll(super.getEntries());
-    return set;
-  }
-
-  @Override
-  protected Optional<ZonedDateTime> getPreviousDateTime(ZonedDateTime time) {
+  public Optional<ZonedDateTime> getPreviousDateTime(ZonedDateTime time) {
     return Optional.of(time.minusMinutes(15));
   }
 
   @Override
-  protected Optional<ZonedDateTime> getNextDateTime(ZonedDateTime time) {
+  public Optional<ZonedDateTime> getNextDateTime(ZonedDateTime time) {
     return Optional.of(time.plusMinutes(15));
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time) {
-    return List.of(time.plusMinutes(15)); // dummy value that will return next quarter-hour value
-  }
-
-  /** Returns the value mapping. */
-  protected Map<Integer, V> getValueMapping() {
-    return valueMapping;
-  }
-
-  @Override
   protected PValue calc(ZonedDateTime time) {
-    int quarterHour = TimeSeriesUtils.calculateQuarterHourOfDay(time);
-    return valueMapping.get(quarterHour).getValue(time, loadProfile);
+    ZonedDateTime adaptedTime = time.withZoneSameInstant(timeZone);
+
+    int quarterHour = TimeSeriesUtils.calculateQuarterHourOfDay(adaptedTime);
+    return get(quarterHour).getValue(adaptedTime, powerProfileKey);
   }
 
   @Override
@@ -109,7 +107,7 @@ public class LoadProfileTimeSeries<V extends LoadValues>
     if (o == null || getClass() != o.getClass()) return false;
     if (!super.equals(o)) return false;
     LoadProfileTimeSeries<?> that = (LoadProfileTimeSeries<?>) o;
-    return loadProfile.equals(that.loadProfile) && valueMapping.equals(that.valueMapping);
+    return powerProfileKey.equals(that.powerProfileKey);
   }
 
   @Override
@@ -120,12 +118,10 @@ public class LoadProfileTimeSeries<V extends LoadValues>
   @Override
   public String toString() {
     return "LoadProfileTimeSeries{"
-        + "uuid="
-        + getUuid()
         + "loadProfile="
-        + getLoadProfile()
-        + ", valueMapping="
-        + getValueMapping()
+        + getPowerProfileKey().getValue()
+        + ", #entries="
+        + size()
         + '}';
   }
 }

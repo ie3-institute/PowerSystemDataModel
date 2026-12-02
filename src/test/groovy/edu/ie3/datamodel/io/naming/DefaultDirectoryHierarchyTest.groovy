@@ -6,6 +6,7 @@
 package edu.ie3.datamodel.io.naming
 
 import edu.ie3.datamodel.exceptions.FileException
+import edu.ie3.datamodel.io.connectors.CsvFileConnector
 import edu.ie3.datamodel.io.naming.DefaultDirectoryHierarchy
 import edu.ie3.util.io.FileIOUtils
 import org.apache.commons.io.FilenameUtils
@@ -39,20 +40,20 @@ class DefaultDirectoryHierarchyTest extends Specification {
     given:
     def gridName = "test_grid"
     def basePath = basePathString(gridName)
+    def connector = new CsvFileConnector(basePath)
 
     when:
     def dfh = new DefaultDirectoryHierarchy(tmpDirectory, gridName)
 
     then:
     try {
-      dfh.baseDirectory.get() == basePath
+      connector.baseDirectory == basePath
       dfh.subDirectories.size() == 9
       dfh.subDirectories.get(basePath.resolve(Path.of("input", "grid"))) == true
       dfh.subDirectories.get(basePath.resolve(Path.of("input", "participants"))) == true
       dfh.subDirectories.get(basePath.resolve(Path.of("input", "participants", "time_series"))) == false
       dfh.subDirectories.get(basePath.resolve(Path.of("input", "global"))) == true
       dfh.subDirectories.get(basePath.resolve(Path.of("input", "thermal"))) == false
-      dfh.subDirectories.get(basePath.resolve(Path.of("input", "graphics"))) == false
       dfh.subDirectories.get(basePath.resolve(Path.of("results", "grid"))) == false
       dfh.subDirectories.get(basePath.resolve(Path.of("results", "participants"))) == false
       dfh.subDirectories.get(basePath.resolve(Path.of("results", "thermal"))) == false
@@ -157,7 +158,9 @@ class DefaultDirectoryHierarchyTest extends Specification {
     def basePath = basePathString(gridName)
     def dfh = new DefaultDirectoryHierarchy(tmpDirectory, gridName)
     dfh.createDirs()
-    def globalDirectory = dfh.subDirectories.entrySet().find { entry -> entry.key.toString().endsWith("global") }.key
+    def globalDirectory = dfh.subDirectories.entrySet().find { entry ->
+      entry.key.toString().endsWith("global")
+    }.key
     Files.delete(globalDirectory)
 
     when:
@@ -174,7 +177,9 @@ class DefaultDirectoryHierarchyTest extends Specification {
     def basePath = basePathString(gridName)
     def dfh = new DefaultDirectoryHierarchy(tmpDirectory, gridName)
     dfh.createDirs()
-    def globalDirectory = dfh.subDirectories.entrySet().find { entry -> entry.key.toString().endsWith("global") }.key
+    def globalDirectory = dfh.subDirectories.entrySet().find { entry ->
+      entry.key.toString().endsWith("global")
+    }.key
     Files.delete(globalDirectory)
     Files.createFile(globalDirectory)
 
@@ -192,7 +197,9 @@ class DefaultDirectoryHierarchyTest extends Specification {
     def basePath = basePathString(gridName)
     def dfh = new DefaultDirectoryHierarchy(tmpDirectory, gridName)
     dfh.createDirs(true)
-    def thermalDirectory = dfh.subDirectories.entrySet().find { entry -> entry.key.toString().endsWith("input" + File.separator + "thermal") }.key
+    def thermalDirectory = dfh.subDirectories.entrySet().find { entry ->
+      entry.key.toString().endsWith("input" + File.separator + "thermal")
+    }.key
     Files.delete(thermalDirectory)
     Files.createFile(thermalDirectory)
 

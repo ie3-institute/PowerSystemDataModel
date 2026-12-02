@@ -5,13 +5,22 @@
  */
 package edu.ie3.datamodel.io.factory.input
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.*
+import static edu.ie3.datamodel.utils.CollectionUtils.newSet
+import static edu.ie3.test.helper.EntityMap.*
+
 import edu.ie3.datamodel.exceptions.FactoryException
 import edu.ie3.datamodel.exceptions.NotImplementedException
+import edu.ie3.datamodel.exceptions.ValidationException
+import edu.ie3.datamodel.io.factory.FieldMap
+import edu.ie3.datamodel.io.naming.ModelFields
+import edu.ie3.datamodel.io.source.DataSource
 import edu.ie3.datamodel.models.OperationTime
 import edu.ie3.datamodel.models.input.AssetInput
 import edu.ie3.datamodel.models.input.OperatorInput
 import edu.ie3.datamodel.utils.Try
 import edu.ie3.test.helper.FactoryTestHelper
+import spock.lang.Shared
 import spock.lang.Specification
 
 import java.time.ZonedDateTime
@@ -21,9 +30,22 @@ import java.time.ZonedDateTime
  */
 class AssetInputEntityFactoryTest extends Specification implements FactoryTestHelper {
 
+  @Shared private UUID operatorUuid = UUID.randomUUID()
+  @Shared private def operatorInput = Mock(OperatorInput)
+
+  @Shared private TestAssetInputFactory inputFactory
+
+  def setupSpec() {
+    // registering fields for the asset
+    ModelFields.register(TestAssetInput, newSet(UUID_FIELD, ID), newSet(OPERATOR, OPERATES_FROM, OPERATES_UNTIL))
+
+    operatorInput.getUuid() >> operatorUuid
+
+    inputFactory = new TestAssetInputFactory(map(operatorInput))
+  }
+
   def "An AssetInputFactory should contain exactly the expected class for parsing"() {
     given:
-    def inputFactory = new TestAssetInputFactory()
     def expectedClasses = [TestAssetInput]
 
     expect:
@@ -32,142 +54,156 @@ class AssetInputEntityFactoryTest extends Specification implements FactoryTestHe
 
   def "An AssetInputFactory should parse a valid operated AssetInput correctly (no operation time provided)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
       "uuid": "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "id"  : "TestID"
+      "id" : "TestID",
+      "operator": operatorUuid.toString(),
     ]
-    def inputClass = TestAssetInput
-    def operatorInput = Mock(OperatorInput)
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass, operatorInput))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime == OperationTime.notLimited()
-      assert operator == operatorInput
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime == OperationTime.notLimited()
+      operator == operatorInput
+      id == parameter["id"]
+    }
+  }
+
+  def "An AssetInputFactory should parse a additional information correctly"() {
+    given:
+    Map<String, String> parameter = [
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "id" : "TestID",
+      "additional" : "information",
+      "operator": operatorUuid.toString(),
+    ]
+
+    when:
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
+
+    then:
+    input.success
+    input.data.get().getClass() == TestAssetInput
+    input.data.get().with {
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime == OperationTime.notLimited()
+      operator == operatorInput
+      id == parameter["id"]
+      additionalInformation == ["additional": "information"]
     }
   }
 
   def "An AssetInputFactory should parse a valid operated AssetInput correctly (with nulls and empty strings)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
       "uuid": "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesfrom" : operatesfrom,
-      "operatesuntil": operatesuntil,
-      "id"  : "TestID"
+      "operatesFrom" : operatesfrom,
+      "operatesUntil": operatesuntil,
+      "id" : "TestID",
+      "operator": operatorUuid.toString(),
     ]
-    def inputClass = TestAssetInput
-    def operatorInput = Mock(OperatorInput)
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass, operatorInput))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime == OperationTime.notLimited()
-      assert operator == operatorInput
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime == OperationTime.notLimited()
+      operator == operatorInput
+      id == parameter["id"]
     }
 
     where:
-    operatesfrom	|  operatesuntil
-    null		    |  null
-    "" 				|  null
-    null			|  ""
-    "" 				|  ""
+    operatesfrom | operatesuntil
+    null | null
+    "" | null
+    null | ""
+    "" | ""
   }
 
   def "An AssetInputFactory should parse a valid operated AssetInput correctly (operation start time provided)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
-      "uuid"         : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesfrom" : "2019-01-01T00:00:00+01:00[Europe/Berlin]",
-      "operatesuntil": "",
-      "id"           : "TestID"
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "operatesFrom" : "2019-01-01T00:00:00+01:00[Europe/Berlin]",
+      "operatesUntil": "",
+      "id" : "TestID",
+      "operator": operatorUuid.toString(),
     ]
-    def inputClass = TestAssetInput
-    def operatorInput = Mock(OperatorInput)
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass, operatorInput))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime.startDate.present
-      assert operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesfrom"])
-      assert !operationTime.endDate.present
-      assert operator == operatorInput
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime.startDate.present
+      operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesFrom"])
+      !operationTime.endDate.present
+      operator == operatorInput
+      id == parameter["id"]
     }
   }
 
   def "An AssetInputFactory should parse a valid operated AssetInput correctly (operation end time provided)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
-      "uuid"         : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesuntil": "2019-01-01T00:00:00+01:00[Europe/Berlin]",
-      "id"           : "TestID"
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "operatesUntil": "2019-01-01T00:00:00+01:00[Europe/Berlin]",
+      "id" : "TestID",
+      "operator": operatorUuid.toString(),
     ]
-    def inputClass = TestAssetInput
-    def operatorInput = Mock(OperatorInput)
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass, operatorInput))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert !operationTime.startDate.present
-      assert operationTime.endDate.present
-      assert operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesuntil"])
-      assert operator == operatorInput
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      !operationTime.startDate.present
+      operationTime.endDate.present
+      operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesUntil"])
+      operator == operatorInput
+      id == parameter["id"]
     }
   }
 
   def "An AssetInputFactory should parse a valid operated AssetInput correctly (operation start and end time provided)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
-      "uuid"         : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesfrom" : "2019-01-01T00:00:00+01:00[Europe/Berlin]",
-      "operatesuntil": "2019-12-31T00:00:00+01:00[Europe/Berlin]",
-      "id"           : "TestID"
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "operatesFrom" : "2019-01-01T00:00:00+01:00[Europe/Berlin]",
+      "operatesUntil": "2019-12-31T00:00:00+01:00[Europe/Berlin]",
+      "id" : "TestID",
+      "operator": operatorUuid.toString(),
     ]
-    def inputClass = TestAssetInput
-    def operatorInput = Mock(OperatorInput)
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass, operatorInput))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime.startDate.present
-      assert operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesfrom"])
-      assert operationTime.endDate.present
-      assert operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesuntil"])
-      assert operator == operatorInput
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime.startDate.present
+      operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesFrom"])
+      operationTime.endDate.present
+      operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesUntil"])
+      operator == operatorInput
+      id == parameter["id"]
     }
   }
 
@@ -176,111 +212,103 @@ class AssetInputEntityFactoryTest extends Specification implements FactoryTestHe
     def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
       "uuid": "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "id"  : "TestID"
+      "id" : "TestID"
     ]
-    def inputClass = TestAssetInput
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime == OperationTime.notLimited()
-      assert operator == OperatorInput.NO_OPERATOR_ASSIGNED
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime == OperationTime.notLimited()
+      operator == OperatorInput.NO_OPERATOR_ASSIGNED
+      id == parameter["id"]
     }
   }
 
   def "An AssetInputFactory should parse a valid AssetInput correctly (operation start time provided)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
-      "uuid"        : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesfrom": "2019-01-01T00:00:00+01:00[Europe/Berlin]",
-      "id"          : "TestID"
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "operatesFrom": "2019-01-01T00:00:00+01:00[Europe/Berlin]",
+      "id" : "TestID"
     ]
-    def inputClass = TestAssetInput
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime.startDate.present
-      assert operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesfrom"])
-      assert !operationTime.endDate.present
-      assert operator == OperatorInput.NO_OPERATOR_ASSIGNED
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime.startDate.present
+      operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesFrom"])
+      !operationTime.endDate.present
+      operator == OperatorInput.NO_OPERATOR_ASSIGNED
+      id == parameter["id"]
     }
   }
 
   def "An AssetInputFactory should parse a valid AssetInput correctly (operation end time provided)"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
-      "uuid"         : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesuntil": "2019-01-01T00:00:00+01:00[Europe/Berlin]",
-      "id"           : "TestID"
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "operatesUntil": "2019-01-01T00:00:00+01:00[Europe/Berlin]",
+      "id" : "TestID"
     ]
-    def inputClass = TestAssetInput
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert !operationTime.startDate.present
-      assert operationTime.endDate.present
-      assert operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesuntil"])
-      assert operator == OperatorInput.NO_OPERATOR_ASSIGNED
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      !operationTime.startDate.present
+      operationTime.endDate.present
+      operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesUntil"])
+      operator == OperatorInput.NO_OPERATOR_ASSIGNED
+      id == parameter["id"]
     }
   }
 
   def "An AssetInputFactory should parse a valid AssetInput correctly (operation start and end time provided"() {
     given: "a system participant input type factory and model data"
-    def inputFactory = new TestAssetInputFactory()
     Map<String, String> parameter = [
-      "uuid"         : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
-      "operatesfrom" : "2019-01-01T00:00:00+01:00[Europe/Berlin]",
-      "operatesuntil": "2019-12-31T00:00:00+01:00[Europe/Berlin]",
-      "id"           : "TestID"
+      "uuid" : "91ec3bcf-1777-4d38-af67-0bf7c9fa73c7",
+      "operatesFrom" : "2019-01-01T00:00:00+01:00[Europe/Berlin]",
+      "operatesUntil": "2019-12-31T00:00:00+01:00[Europe/Berlin]",
+      "id" : "TestID"
     ]
-    def inputClass = TestAssetInput
 
     when:
-    Try<TestAssetInput, FactoryException> input = inputFactory.get(new AssetInputEntityData(parameter, inputClass))
+    Try<TestAssetInput, FactoryException> input = inputFactory.get(new FieldMap(parameter))
 
     then:
     input.success
-    input.data.get().getClass() == inputClass
+    input.data.get().getClass() == TestAssetInput
     input.data.get().with {
-      assert uuid == UUID.fromString(parameter["uuid"])
-      assert operationTime.startDate.present
-      assert operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesfrom"])
-      assert operationTime.endDate.present
-      assert operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesuntil"])
-      assert operator == OperatorInput.NO_OPERATOR_ASSIGNED
-      assert id == parameter["id"]
+      uuid == UUID.fromString(parameter["uuid"])
+      operationTime.startDate.present
+      operationTime.startDate.get() == ZonedDateTime.parse(parameter["operatesFrom"])
+      operationTime.endDate.present
+      operationTime.endDate.get() == ZonedDateTime.parse(parameter["operatesUntil"])
+      operator == OperatorInput.NO_OPERATOR_ASSIGNED
+      id == parameter["id"]
     }
   }
 
   def "An AssetInputFactory should throw an exception on invalid or incomplete fields"() {
     given:
-    def inputFactory = new TestAssetInputFactory()
-    def actualFields = TestAssetInputFactory.newSet("uuid", "operates_from", "operates_until")
+    def actualFields = newSet("uuid", "operates_from", "operates_until")
 
     when:
-    Try<Void, FactoryException> input = inputFactory.validate(actualFields, TestAssetInput)
+    Try<Void, ValidationException> input = DataSource.validate(actualFields, TestAssetInput)
 
     then:
     input.failure
@@ -289,12 +317,17 @@ class AssetInputEntityFactoryTest extends Specification implements FactoryTestHe
         "0: [id, uuid] or [id, uuid]\n" +
         "1: [id, operatesFrom, uuid] or [id, operates_from, uuid]\n" +
         "2: [id, operatesUntil, uuid] or [id, operates_until, uuid]\n" +
-        "3: [id, operatesFrom, operatesUntil, uuid] or [id, operates_from, operates_until, uuid]\n"
+        "3: [id, operatesFrom, operatesUntil, uuid] or [id, operates_from, operates_until, uuid]\n" +
+        "4: [id, operator, uuid] or [id, operator, uuid]\n" +
+        "5: [id, operatesFrom, operator, uuid] or [id, operates_from, operator, uuid]\n" +
+        "6: [id, operatesUntil, operator, uuid] or [id, operates_until, operator, uuid]\n" +
+        "7: [id, operatesFrom, operatesUntil, operator, uuid] or [id, operates_from, operates_until, operator, uuid]\n"
   }
 
   private static class TestAssetInput extends AssetInput {
-    TestAssetInput(UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
+    TestAssetInput(UUID uuid, String id, OperatorInput operator, OperationTime operationTime, Map<String, String> additionalInformation) {
       super(uuid, id, operator, operationTime)
+      setAdditionalInformation(additionalInformation)
     }
 
     @Override
@@ -304,19 +337,14 @@ class AssetInputEntityFactoryTest extends Specification implements FactoryTestHe
     }
   }
 
-  private static class TestAssetInputFactory extends AssetInputEntityFactory<TestAssetInput, AssetInputEntityData> {
-    TestAssetInputFactory() {
-      super(TestAssetInput)
+  private static class TestAssetInputFactory extends AssetInputEntityFactory<TestAssetInput> {
+    TestAssetInputFactory(Map<UUID, OperatorInput> operators) {
+      super(operators, TestAssetInput)
     }
 
     @Override
-    protected String[] getAdditionalFields() {
-      return new String[0]
-    }
-
-    @Override
-    protected TestAssetInput buildModel(AssetInputEntityData data, UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
-      return new TestAssetInput(uuid, id, operator, operationTime)
+    protected TestAssetInput buildModel(FieldMap data, UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
+      return new TestAssetInput(uuid, id, operator, operationTime, data.additionalInformation())
     }
   }
 }

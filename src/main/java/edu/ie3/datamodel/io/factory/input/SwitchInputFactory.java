@@ -5,35 +5,30 @@
 */
 package edu.ie3.datamodel.io.factory.input;
 
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.connector.SwitchInput;
+import java.util.Map;
 import java.util.UUID;
 
-public class SwitchInputFactory
-    extends ConnectorInputEntityFactory<SwitchInput, ConnectorInputEntityData> {
-  private static final String CLOSED = "closed";
+public class SwitchInputFactory extends ConnectorInputEntityFactory<SwitchInput> {
 
-  public SwitchInputFactory() {
-    super(SwitchInput.class);
-  }
-
-  @Override
-  protected String[] getAdditionalFields() {
-    return new String[] {CLOSED};
+  public SwitchInputFactory(Map<UUID, OperatorInput> operators, Map<UUID, NodeInput> nodes) {
+    super(operators, nodes, SwitchInput.class);
   }
 
   @Override
   protected SwitchInput buildModel(
-      ConnectorInputEntityData data,
+      FieldMap data,
       UUID uuid,
       String id,
       NodeInput nodeA,
       NodeInput nodeB,
       OperatorInput operator,
       OperationTime operationTime) {
-    final boolean closed = data.getBoolean(CLOSED);
+    boolean closed = data.getBoolean(CLOSED);
 
     if (data.containsKey(PARALLEL_DEVICES)) {
       String parallelDevices = data.getField(PARALLEL_DEVICES);
@@ -46,6 +41,7 @@ public class SwitchInputFactory
           parallelDevices);
     }
 
-    return new SwitchInput(uuid, id, operator, operationTime, nodeA, nodeB, closed);
+    return new SwitchInput(
+        uuid, id, operator, operationTime, nodeA, nodeB, closed, data.additionalInformation());
   }
 }

@@ -5,78 +5,47 @@
 */
 package edu.ie3.datamodel.io.source;
 
-import edu.ie3.datamodel.exceptions.FailedValidationException;
 import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.factory.input.OperatorInputFactory;
-import edu.ie3.datamodel.io.factory.typeinput.LineTypeInputFactory;
-import edu.ie3.datamodel.io.factory.typeinput.SystemParticipantTypeInputFactory;
-import edu.ie3.datamodel.io.factory.typeinput.Transformer2WTypeInputFactory;
-import edu.ie3.datamodel.io.factory.typeinput.Transformer3WTypeInputFactory;
+import edu.ie3.datamodel.io.factory.typeinput.*;
 import edu.ie3.datamodel.models.input.OperatorInput;
+import edu.ie3.datamodel.models.input.connector.type.CableTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.LineTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer2WTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer3WTypeInput;
 import edu.ie3.datamodel.models.input.system.type.*;
-import edu.ie3.datamodel.utils.Try;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 /**
  * Interface that provides the capability to build entities of type {@link
- * SystemParticipantTypeInput} and {@link OperatorInput} from different data sources e.g. .csv files
- * or databases
- *
- * @version 0.1
- * @since 08.04.20
+ * SystemParticipantTypeInput} and {@link OperatorInput} from different data sources e.g. '.csv'
+ * files or databases
  */
 public class TypeSource extends EntitySource {
-  // factories
-  private final OperatorInputFactory operatorInputFactory;
-  private final Transformer2WTypeInputFactory transformer2WTypeInputFactory;
-  private final LineTypeInputFactory lineTypeInputFactory;
-  private final Transformer3WTypeInputFactory transformer3WTypeInputFactory;
-  private final SystemParticipantTypeInputFactory systemParticipantTypeInputFactory;
-
+  private static final String SUB_DIRECTORY = "/type";
   private final DataSource dataSource;
 
   public TypeSource(DataSource dataSource) {
     this.dataSource = dataSource;
-
-    this.operatorInputFactory = new OperatorInputFactory();
-    this.transformer2WTypeInputFactory = new Transformer2WTypeInputFactory();
-    this.lineTypeInputFactory = new LineTypeInputFactory();
-    this.transformer3WTypeInputFactory = new Transformer3WTypeInputFactory();
-    this.systemParticipantTypeInputFactory = new SystemParticipantTypeInputFactory();
   }
 
   @Override
   public void validate() throws ValidationException {
-    List<Try<Void, ValidationException>> participantResults =
-        new ArrayList<>(
-            Stream.of(
-                    EvTypeInput.class,
-                    HpTypeInput.class,
-                    BmTypeInput.class,
-                    WecTypeInput.class,
-                    ChpTypeInput.class,
-                    StorageTypeInput.class)
-                .map(c -> validate(c, dataSource, systemParticipantTypeInputFactory))
-                .toList());
-
-    participantResults.addAll(
-        List.of(
-            validate(OperatorInput.class, dataSource, operatorInputFactory),
-            validate(LineTypeInput.class, dataSource, lineTypeInputFactory),
-            validate(Transformer2WTypeInput.class, dataSource, transformer2WTypeInputFactory),
-            validate(Transformer3WTypeInput.class, dataSource, transformer3WTypeInputFactory)));
-
-    Try.scanCollection(participantResults, Void.class)
-        .transformF(FailedValidationException::new)
-        .getOrThrow();
+    validate(
+        dataSource,
+        EvTypeInput.class,
+        HpTypeInput.class,
+        AcTypeInput.class,
+        BmTypeInput.class,
+        WecTypeInput.class,
+        ChpTypeInput.class,
+        StorageTypeInput.class,
+        OperatorInput.class,
+        LineTypeInput.class,
+        Transformer2WTypeInput.class,
+        Transformer3WTypeInput.class);
   }
 
   /**
@@ -90,7 +59,44 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link Transformer2WTypeInput} entities
    */
   public Map<UUID, Transformer2WTypeInput> getTransformer2WTypes() throws SourceException {
-    return getEntities(Transformer2WTypeInput.class, dataSource, transformer2WTypeInputFactory);
+    return getTransformer2WTypes(true);
+  }
+
+  /**
+   * Returns a set of build in {@link Transformer2WTypeInput} instances within a map by UUID.
+   *
+   * @return a map of UUID to object- and uuid-unique {@link Transformer2WTypeInput} entities
+   */
+  public static Map<UUID, Transformer2WTypeInput> getStandardTransformer2WTypes()
+      throws SourceException {
+    return new TypeSource(getBuildInSource(Transformer2WTypeInput.class, SUB_DIRECTORY))
+        .getTransformer2WTypes(false);
+  }
+
+  /**
+   * Returns a set of {@link Transformer2WTypeInput} instances within a map by UUID.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * UUID} uniqueness of the provided {@link Transformer2WTypeInput} which has to be checked
+   * manually, as {@link Transformer2WTypeInput#equals(Object)} is NOT restricted on the uuid of
+   * {@link Transformer2WTypeInput}.
+   *
+   * @param withBuildIn if true the standard transformer types will be included if their uuid is not
+   *     overwritten by the source
+   * @return a map of UUID to object- and uuid-unique {@link Transformer2WTypeInput} entities
+   */
+  private Map<UUID, Transformer2WTypeInput> getTransformer2WTypes(boolean withBuildIn)
+      throws SourceException {
+    Map<UUID, Transformer2WTypeInput> types =
+        getEntityMap(Transformer2WTypeInput.class, dataSource, new Transformer2WTypeInputFactory());
+
+    if (withBuildIn) {
+      Map<UUID, Transformer2WTypeInput> allTypes = getStandardTransformer2WTypes();
+      allTypes.putAll(types);
+      return allTypes;
+    }
+
+    return types;
   }
 
   /**
@@ -103,7 +109,7 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link OperatorInput} entities
    */
   public Map<UUID, OperatorInput> getOperators() throws SourceException {
-    return getEntities(OperatorInput.class, dataSource, operatorInputFactory);
+    return getEntityMap(OperatorInput.class, dataSource, new OperatorInputFactory());
   }
 
   /**
@@ -116,7 +122,76 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link LineTypeInput} entities
    */
   public Map<UUID, LineTypeInput> getLineTypes() throws SourceException {
-    return getEntities(LineTypeInput.class, dataSource, lineTypeInputFactory);
+    return getLineTypes(true);
+  }
+
+  /**
+   * Returns a set of build in {@link LineTypeInput} instances within a map by UUID.
+   *
+   * @return a map of UUID to object- and uuid-unique {@link LineTypeInput} entities
+   */
+  public static Map<UUID, LineTypeInput> getStandardLineTypes() throws SourceException {
+    return new TypeSource(getBuildInSource(LineTypeInput.class, SUB_DIRECTORY)).getLineTypes(false);
+  }
+
+  /**
+   * Returns a set of {@link LineTypeInput} instances within a map by UUID.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * UUID} uniqueness of the provided {@link LineTypeInput} which has to be checked manually, as
+   * {@link LineTypeInput#equals(Object)} is NOT restricted on the uuid of {@link LineTypeInput}.
+   *
+   * @param withBuildIn if true the standard line types will be included if their uuid is not
+   *     overwritten by the source
+   * @return a map of UUID to object- and uuid-unique {@link LineTypeInput} entities
+   */
+  private Map<UUID, LineTypeInput> getLineTypes(boolean withBuildIn) throws SourceException {
+    Map<UUID, CableTypeInput> cableTypes = getCableTypes(true);
+
+    Map<UUID, LineTypeInput> lineTypes =
+        getEntityMap(LineTypeInput.class, dataSource, new LineTypeInputFactory(cableTypes));
+
+    if (withBuildIn) {
+      Map<UUID, LineTypeInput> allTypes = getStandardLineTypes();
+      allTypes.putAll(lineTypes);
+      return allTypes;
+    }
+
+    return lineTypes;
+  }
+
+  /**
+   * Returns a set of build in {@link CableTypeInput} instances within a map by UUID.
+   *
+   * @return a map of UUID to object- and uuid-unique {@link CableTypeInput} entities
+   */
+  public static Map<UUID, CableTypeInput> getStandardCableTypes() throws SourceException {
+    return new TypeSource(getBuildInSource(CableTypeInput.class, SUB_DIRECTORY))
+        .getCableTypes(false);
+  }
+
+  /**
+   * Returns a set of {@link CableTypeInput} instances within a map by UUID.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * UUID} uniqueness of the provided {@link CableTypeInput} which has to be checked manually, as
+   * {@link CableTypeInput#equals(Object)} is NOT restricted on the uuid of {@link CableTypeInput}.
+   *
+   * @param withBuildIn if true the cable line types will be included if their uuid is not
+   *     overwritten by the source
+   * @return a map of UUID to object- and uuid-unique {@link CableTypeInput} entities
+   */
+  public Map<UUID, CableTypeInput> getCableTypes(boolean withBuildIn) throws SourceException {
+    Map<UUID, CableTypeInput> types =
+        getEntityMap(CableTypeInput.class, dataSource, new CableTypeInputFactory());
+
+    if (withBuildIn) {
+      Map<UUID, CableTypeInput> allTypes = getStandardCableTypes();
+      allTypes.putAll(types);
+      return allTypes;
+    }
+
+    return types;
   }
 
   /**
@@ -130,7 +205,44 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link Transformer3WTypeInput} entities
    */
   public Map<UUID, Transformer3WTypeInput> getTransformer3WTypes() throws SourceException {
-    return getEntities(Transformer3WTypeInput.class, dataSource, transformer3WTypeInputFactory);
+    return getTransformer3WTypes(true);
+  }
+
+  /**
+   * Returns a set of build in {@link Transformer3WTypeInput} instances within a map by UUID.
+   *
+   * @return a map of UUID to object- and uuid-unique {@link Transformer3WTypeInput} entities
+   */
+  public static Map<UUID, Transformer3WTypeInput> getStandardTransformer3WTypes()
+      throws SourceException {
+    return new TypeSource(getBuildInSource(Transformer3WTypeInput.class, SUB_DIRECTORY))
+        .getTransformer3WTypes(false);
+  }
+
+  /**
+   * Returns a set of {@link Transformer3WTypeInput} instances within a map by UUID.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * UUID} uniqueness of the provided {@link Transformer3WTypeInput} which has to be checked
+   * manually, as {@link Transformer3WTypeInput#equals(Object)} is NOT restricted on the uuid of
+   * {@link Transformer3WTypeInput}.
+   *
+   * @param withBuildIn if true the standard transformer types will be included if their uuid is not
+   *     overwritten by the source
+   * @return a map of UUID to object- and uuid-unique {@link Transformer3WTypeInput} entities
+   */
+  private Map<UUID, Transformer3WTypeInput> getTransformer3WTypes(boolean withBuildIn)
+      throws SourceException {
+    Map<UUID, Transformer3WTypeInput> types =
+        getEntityMap(Transformer3WTypeInput.class, dataSource, new Transformer3WTypeInputFactory());
+
+    if (withBuildIn) {
+      Map<UUID, Transformer3WTypeInput> allTypes = getStandardTransformer3WTypes();
+      allTypes.putAll(types);
+      return allTypes;
+    }
+
+    return types;
   }
 
   /**
@@ -143,7 +255,8 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link BmTypeInput} entities
    */
   public Map<UUID, BmTypeInput> getBmTypes() throws SourceException {
-    return getEntities(BmTypeInput.class, dataSource, systemParticipantTypeInputFactory);
+    return getEntityMap(
+        BmTypeInput.class, dataSource, new SystemParticipantTypeInputFactory<>(BmTypeInput.class));
   }
 
   /**
@@ -156,7 +269,10 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link ChpTypeInput} entities
    */
   public Map<UUID, ChpTypeInput> getChpTypes() throws SourceException {
-    return getEntities(ChpTypeInput.class, dataSource, systemParticipantTypeInputFactory);
+    return getEntityMap(
+        ChpTypeInput.class,
+        dataSource,
+        new SystemParticipantTypeInputFactory<>(ChpTypeInput.class));
   }
 
   /**
@@ -169,7 +285,22 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link HpTypeInput} entities
    */
   public Map<UUID, HpTypeInput> getHpTypes() throws SourceException {
-    return getEntities(HpTypeInput.class, dataSource, systemParticipantTypeInputFactory);
+    return getEntityMap(
+        HpTypeInput.class, dataSource, new SystemParticipantTypeInputFactory<>(HpTypeInput.class));
+  }
+
+  /**
+   * Returns a set of {@link AcTypeInput} instances within a map by UUID.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * UUID} uniqueness of the provided {@link AcTypeInput} which has to be checked manually, as
+   * {@link AcTypeInput#equals(Object)} is NOT restricted on the uuid of {@link AcTypeInput}.
+   *
+   * @return a map of UUID to object- and uuid-unique {@link AcTypeInput} entities
+   */
+  public Map<UUID, AcTypeInput> getAcTypes() throws SourceException {
+    return getEntityMap(
+        AcTypeInput.class, dataSource, new SystemParticipantTypeInputFactory<>(AcTypeInput.class));
   }
 
   /**
@@ -183,7 +314,10 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link StorageTypeInput} entities
    */
   public Map<UUID, StorageTypeInput> getStorageTypes() throws SourceException {
-    return getEntities(StorageTypeInput.class, dataSource, systemParticipantTypeInputFactory);
+    return getEntityMap(
+        StorageTypeInput.class,
+        dataSource,
+        new SystemParticipantTypeInputFactory<>(StorageTypeInput.class));
   }
 
   /**
@@ -196,7 +330,10 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link WecTypeInput} entities
    */
   public Map<UUID, WecTypeInput> getWecTypes() throws SourceException {
-    return getEntities(WecTypeInput.class, dataSource, systemParticipantTypeInputFactory);
+    return getEntityMap(
+        WecTypeInput.class,
+        dataSource,
+        new SystemParticipantTypeInputFactory<>(WecTypeInput.class));
   }
 
   /**
@@ -209,6 +346,7 @@ public class TypeSource extends EntitySource {
    * @return a map of UUID to object- and uuid-unique {@link EvTypeInput} entities
    */
   public Map<UUID, EvTypeInput> getEvTypes() throws SourceException {
-    return getEntities(EvTypeInput.class, dataSource, systemParticipantTypeInputFactory);
+    return getEntityMap(
+        EvTypeInput.class, dataSource, new SystemParticipantTypeInputFactory<>(EvTypeInput.class));
   }
 }

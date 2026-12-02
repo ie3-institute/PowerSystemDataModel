@@ -23,12 +23,6 @@ package models.input.container {
         + validate(): void
     }
 
-    class GraphicElements {
-        - nodeGraphics: Set<NodeGraphicInput>
-        - lineGraphics: Set<LineGraphicInput>
-    }
-    GraphicElements ..|> InputContainer
-
     class RawGridElements {
         - nodes: Set<NodeInput>
         - lines: Set<LineInput>
@@ -40,6 +34,7 @@ package models.input.container {
     RawGridElements ..|> InputContainer
 
     class SystemParticipants {
+        - airConditions: Set<AcInput>
         - bmPlants: Set<BmInput>
         - chpPlants: Set<ChpInput>
         - evcs: Set<EvcsInput>
@@ -57,12 +52,10 @@ package models.input.container {
         # gridName: String
         # rawGrid: RawGridElements
         # systemParticipants: SystemParticipants
-        # graphics: GraphicElements
     }
     GridContainer ..|> InputContainer
     GridContainer *-- RawGridElements
     GridContainer *-- SystemParticipants
-    GridContainer *-- GraphicElements
 
     class JointGridContainer {
         - subGridTopologyGraph: SubGridTopologyGraph

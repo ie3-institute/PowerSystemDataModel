@@ -14,8 +14,10 @@ import java.util.UUID;
 public abstract class AssetInput extends UniqueInputEntity implements Operable {
   /** Time for which the entity is operated */
   private final OperationTime operationTime;
+
   /** The operator of this asset */
   private final OperatorInput operator;
+
   /** Name or ID of the asset */
   private final String id;
 
@@ -23,7 +25,7 @@ public abstract class AssetInput extends UniqueInputEntity implements Operable {
    * Constructor for an asset with timely limited operation and specific operator
    *
    * @param uuid Unique identifier
-   * @param id Human readable identifier
+   * @param id Human-readable identifier
    * @param operator Operator of the asset
    * @param operationTime Operation time limitation
    */
@@ -38,7 +40,7 @@ public abstract class AssetInput extends UniqueInputEntity implements Operable {
    * Constructor for an asset with timely unlimited operation and unassigned operator
    *
    * @param uuid Unique identifier
-   * @param id Human readable identifier
+   * @param id Human-readable identifier
    */
   protected AssetInput(UUID uuid, String id) {
     this(uuid, id, OperatorInput.NO_OPERATOR_ASSIGNED, OperationTime.notLimited());
@@ -96,7 +98,7 @@ public abstract class AssetInput extends UniqueInputEntity implements Operable {
    * @since 05.06.20
    */
   public abstract static class AssetInputCopyBuilder<B extends AssetInputCopyBuilder<B>>
-      extends UniqueEntityCopyBuilder<B> {
+      extends UniqueInputEntityCopyBuilder<B> {
 
     private String id;
     private OperatorInput operator;

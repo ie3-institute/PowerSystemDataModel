@@ -190,19 +190,18 @@ public class InfluxDbConnector implements DataConnector {
     HashMap<String, Set<Map<String, String>>> measurementToFields = new HashMap<>();
     queryResult.getResults().stream()
         .map(result -> parseResult(result, measurementNames))
-        .forEach(
-            measurementMap -> {
-              for (Map.Entry<String, Set<Map<String, String>>> measurementEntry :
-                  measurementMap.entrySet()) {
-                if (measurementToFields.containsKey(measurementEntry.getKey())) {
-                  measurementToFields
-                      .get(measurementEntry.getKey())
-                      .addAll(measurementEntry.getValue());
-                } else {
-                  measurementToFields.put(measurementEntry.getKey(), measurementEntry.getValue());
-                }
-              }
-            });
+        .forEach(measurementMap -> {
+          for (Map.Entry<String, Set<Map<String, String>>> measurementEntry :
+              measurementMap.entrySet()) {
+            if (measurementToFields.containsKey(measurementEntry.getKey())) {
+              measurementToFields
+                  .get(measurementEntry.getKey())
+                  .addAll(measurementEntry.getValue());
+            } else {
+              measurementToFields.put(measurementEntry.getKey(), measurementEntry.getValue());
+            }
+          }
+        });
     return measurementToFields;
   }
 
@@ -218,6 +217,9 @@ public class InfluxDbConnector implements DataConnector {
    */
   public static Map<String, Set<Map<String, String>>> parseResult(
       QueryResult.Result result, String... measurementNames) {
+    if (result.getSeries() == null) {
+      return Collections.emptyMap();
+    }
     Stream<QueryResult.Series> seriesStream = result.getSeries().stream();
     if (measurementNames.length > 0) {
       seriesStream =

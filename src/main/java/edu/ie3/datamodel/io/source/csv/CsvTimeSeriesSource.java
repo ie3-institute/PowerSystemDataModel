@@ -8,13 +8,14 @@ package edu.ie3.datamodel.io.source.csv;
 import edu.ie3.datamodel.exceptions.FactoryException;
 import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.ValidationException;
-import edu.ie3.datamodel.io.csv.CsvIndividualTimeSeriesMetaInformation;
-import edu.ie3.datamodel.io.factory.timeseries.*;
+import edu.ie3.datamodel.io.factory.FieldMap;
+import edu.ie3.datamodel.io.factory.timeseries.TimeBasedSimpleValueFactory;
 import edu.ie3.datamodel.io.naming.FileNamingStrategy;
+import edu.ie3.datamodel.io.naming.timeseries.FileIndividualTimeSeriesMetaInformation;
 import edu.ie3.datamodel.io.source.TimeSeriesSource;
 import edu.ie3.datamodel.models.timeseries.individual.IndividualTimeSeries;
 import edu.ie3.datamodel.models.timeseries.individual.TimeBasedValue;
-import edu.ie3.datamodel.models.value.*;
+import edu.ie3.datamodel.models.value.Value;
 import edu.ie3.datamodel.utils.TimeSeriesUtils;
 import edu.ie3.datamodel.utils.Try;
 import edu.ie3.util.interval.ClosedInterval;
@@ -44,7 +45,7 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
       String csvSep,
       Path folderPath,
       FileNamingStrategy fileNamingStrategy,
-      CsvIndividualTimeSeriesMetaInformation metaInformation)
+      FileIndividualTimeSeriesMetaInformation metaInformation)
       throws SourceException {
     if (!TimeSeriesUtils.isSchemeAccepted(metaInformation.getColumnScheme()))
       throw new SourceException(
@@ -59,7 +60,7 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
       String csvSep,
       Path folderPath,
       FileNamingStrategy fileNamingStrategy,
-      CsvIndividualTimeSeriesMetaInformation metaInformation,
+      FileIndividualTimeSeriesMetaInformation metaInformation,
       Class<T> valClass) {
     TimeBasedSimpleValueFactory<T> valueFactory = new TimeBasedSimpleValueFactory<>(valClass);
     return new CsvTimeSeriesSource<>(
@@ -97,8 +98,7 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
     /* Read in the full time series */
     try {
-      this.timeSeries =
-          buildIndividualTimeSeries(timeSeriesUuid, filePath, this::createTimeBasedValue);
+      this.timeSeries = buildIndividualTimeSeries(timeSeriesUuid, filePath, factory::get);
     } catch (SourceException e) {
       throw new IllegalArgumentException(
           "Unable to obtain time series with UUID '"
@@ -110,7 +110,7 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
   @Override
   public void validate() throws ValidationException {
-    validate(valueClass, () -> dataSource.getSourceFields(filePath), valueFactory);
+    validate(valueClass, () -> dataSource.getSourceFields(filePath));
   }
 
   @Override
@@ -120,7 +120,7 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
   @Override
   public IndividualTimeSeries<V> getTimeSeries(ClosedInterval<ZonedDateTime> timeInterval) {
-    return TimeSeriesUtils.trimTimeSeriesToInterval(timeSeries, timeInterval);
+    return timeSeries.getSubTimeSeries(timeInterval);
   }
 
   @Override
@@ -142,6 +142,11 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
     return timeSeries.getTimeKeysAfter(time);
   }
 
+  @Override
+  public Optional<ZonedDateTime> getLastTimeKeyBefore(ZonedDateTime time) {
+    return timeSeries.getPreviousDateTime(time);
+  }
+
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
   /**
@@ -159,15 +164,16 @@ public class CsvTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
   protected IndividualTimeSeries<V> buildIndividualTimeSeries(
       UUID timeSeriesUuid,
       Path filePath,
-      Function<Map<String, String>, Try<TimeBasedValue<V>, FactoryException>> fieldToValueFunction)
+      Function<FieldMap, Try<TimeBasedValue<V>, FactoryException>> fieldToValueFunction)
       throws SourceException {
     Try<Stream<TimeBasedValue<V>>, SourceException> timeBasedValues =
         dataSource
             .buildStreamWithFieldsToAttributesMap(filePath, false)
-            .flatMap(
-                stream ->
-                    Try.scanStream(stream.map(fieldToValueFunction), "TimeBasedValue<V>")
-                        .transformF(SourceException::new));
+            .flatMap(stream ->
+                Try.scanStream(
+                    stream.map(d -> fieldToValueFunction.apply(new FieldMap(d))),
+                    "TimeBasedValue<V>",
+                    SourceException::new));
     return new IndividualTimeSeries<>(
         timeSeriesUuid, new HashSet<>(timeBasedValues.getOrThrow().toList()));
   }

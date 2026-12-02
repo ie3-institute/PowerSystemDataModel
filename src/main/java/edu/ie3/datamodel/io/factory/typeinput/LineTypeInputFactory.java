@@ -5,41 +5,39 @@
 */
 package edu.ie3.datamodel.io.factory.typeinput;
 
-import edu.ie3.datamodel.io.factory.EntityData;
+import edu.ie3.datamodel.io.factory.FieldMap;
+import edu.ie3.datamodel.io.naming.FieldNamingStrategy;
 import edu.ie3.datamodel.models.StandardUnits;
+import edu.ie3.datamodel.models.input.connector.type.CableTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.LineTypeInput;
 import edu.ie3.util.quantities.interfaces.SpecificConductance;
 import edu.ie3.util.quantities.interfaces.SpecificResistance;
-import java.util.Collections;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import javax.measure.quantity.ElectricCurrent;
 import javax.measure.quantity.ElectricPotential;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tech.units.indriya.ComparableQuantity;
 
-public class LineTypeInputFactory extends AssetTypeInputEntityFactory<LineTypeInput> {
-  private static final String B = "b";
-  private static final String G = "g";
-  private static final String R = "r";
-  private static final String X = "x";
-  private static final String I_MAX = "iMax";
-  private static final String V_RATED = "vRated";
+public class LineTypeInputFactory
+    extends AssetTypeInputEntityFactory<LineTypeInput, LineTypeInput> {
+
+  private static final Logger log = LoggerFactory.getLogger(LineTypeInputFactory.class);
+
+  private final Map<UUID, CableTypeInput> cableTypes;
 
   public LineTypeInputFactory() {
+    this(Collections.emptyMap());
+  }
+
+  public LineTypeInputFactory(Map<UUID, CableTypeInput> cableTypes) {
     super(LineTypeInput.class);
+    this.cableTypes = Objects.requireNonNull(cableTypes);
   }
 
   @Override
-  protected List<Set<String>> getFields(Class<?> entityClass) {
-    Set<String> constructorParams = newSet(UUID, ID, B, G, R, X, I_MAX, V_RATED);
-
-    return Collections.singletonList(constructorParams);
-  }
-
-  @Override
-  protected LineTypeInput buildModel(EntityData data) {
-    UUID uuid = data.getUUID(UUID);
+  protected LineTypeInput buildModel(FieldMap data) {
+    UUID uuid = data.getUUID(UUID_FIELD);
     String id = data.getField(ID);
     ComparableQuantity<SpecificConductance> b =
         data.getQuantity(B, StandardUnits.SUSCEPTANCE_PER_LENGTH);
@@ -54,6 +52,41 @@ public class LineTypeInputFactory extends AssetTypeInputEntityFactory<LineTypeIn
     ComparableQuantity<ElectricPotential> vRated =
         data.getQuantity(V_RATED, StandardUnits.RATED_VOLTAGE_MAGNITUDE);
 
-    return new LineTypeInput(uuid, id, b, g, r, x, iMax, vRated);
+    String cableUuidStr =
+        data.getFieldOptional(FieldNamingStrategy.CABLE_TYPE)
+            .map(String::trim)
+            .filter(s -> !s.isBlank())
+            .orElse(null);
+
+    Optional<CableTypeInput> cableType = Optional.empty();
+    if (cableUuidStr != null) {
+      UUID cableUuid;
+      try {
+        cableUuid = java.util.UUID.fromString(cableUuidStr);
+      } catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException(
+            "Invalid cable_type UUID '"
+                + cableUuidStr
+                + "' for line type '"
+                + id
+                + "': "
+                + e.getMessage(),
+            e);
+      }
+      CableTypeInput resolvedCableType = this.cableTypes.get(cableUuid);
+      if (resolvedCableType == null) {
+        log.error("Unknown cable_type '{}' referenced by line type '{}'", cableUuidStr, id);
+        throw new IllegalArgumentException(
+            "Unknown cable_type '"
+                + cableUuidStr
+                + "' referenced by line type '"
+                + id
+                + "'. No cable type with this UUID exists.");
+      }
+      cableType = Optional.of(resolvedCableType);
+    }
+
+    return new LineTypeInput(
+        uuid, id, b, g, r, x, iMax, vRated, cableType, data.additionalInformation());
   }
 }

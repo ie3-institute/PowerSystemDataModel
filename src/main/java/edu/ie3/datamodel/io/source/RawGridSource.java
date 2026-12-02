@@ -5,10 +5,13 @@
 */
 package edu.ie3.datamodel.io.source;
 
-import edu.ie3.datamodel.exceptions.*;
-import edu.ie3.datamodel.io.factory.EntityData;
+import edu.ie3.datamodel.exceptions.RawGridException;
+import edu.ie3.datamodel.exceptions.SourceException;
+import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.factory.input.*;
-import edu.ie3.datamodel.models.input.*;
+import edu.ie3.datamodel.models.input.MeasurementUnitInput;
+import edu.ie3.datamodel.models.input.NodeInput;
+import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.connector.*;
 import edu.ie3.datamodel.models.input.connector.type.LineTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer2WTypeInput;
@@ -16,7 +19,6 @@ import edu.ie3.datamodel.models.input.connector.type.Transformer3WTypeInput;
 import edu.ie3.datamodel.models.input.container.RawGridElements;
 import edu.ie3.datamodel.utils.Try;
 import java.util.*;
-import java.util.stream.Stream;
 
 /**
  * Implementation that provides the capability to build entities held by {@link RawGridElements} as
@@ -31,40 +33,22 @@ public class RawGridSource extends AssetEntitySource {
   // general fields
   private final TypeSource typeSource;
 
-  // factories
-  private final NodeInputFactory nodeInputFactory;
-  private final LineInputFactory lineInputFactory;
-  private final Transformer2WInputFactory transformer2WInputFactory;
-  private final Transformer3WInputFactory transformer3WInputFactory;
-  private final SwitchInputFactory switchInputFactory;
-  private final MeasurementUnitInputFactory measurementUnitInputFactory;
-
   public RawGridSource(TypeSource typeSource, DataSource dataSource) {
     super(dataSource);
     this.typeSource = typeSource;
-
-    // init factories
-    this.nodeInputFactory = new NodeInputFactory();
-    this.lineInputFactory = new LineInputFactory();
-    this.transformer2WInputFactory = new Transformer2WInputFactory();
-    this.transformer3WInputFactory = new Transformer3WInputFactory();
-    this.switchInputFactory = new SwitchInputFactory();
-    this.measurementUnitInputFactory = new MeasurementUnitInputFactory();
   }
 
   @Override
   public void validate() throws ValidationException {
-    Try.scanStream(
-            Stream.of(
-                validate(NodeInput.class, dataSource, nodeInputFactory),
-                validate(LineInput.class, dataSource, lineInputFactory),
-                validate(Transformer2WInput.class, dataSource, transformer2WInputFactory),
-                validate(Transformer3WInput.class, dataSource, transformer3WInputFactory),
-                validate(SwitchInput.class, dataSource, switchInputFactory),
-                validate(MeasurementUnitInput.class, dataSource, measurementUnitInputFactory)),
-            "Validation")
-        .transformF(FailedValidationException::new)
-        .getOrThrow();
+    validate(
+        dataSource,
+        NodeInput.class,
+        LineInput.class,
+        CableDeploymentInput.class,
+        Transformer2WInput.class,
+        Transformer3WInput.class,
+        SwitchInput.class,
+        MeasurementUnitInput.class);
   }
 
   /**
@@ -144,14 +128,30 @@ public class RawGridSource extends AssetEntitySource {
         Try.of(() -> getSwitches(operators, nodes), SourceException.class);
     Try<Set<MeasurementUnitInput>, SourceException> measurementUnits =
         Try.of(() -> getMeasurementUnits(operators, nodes), SourceException.class);
+    Try<Map<UUID, CableDeploymentInput>, SourceException> deploymentMap =
+        Try.of(
+            () ->
+                getEntityMap(
+                    CableDeploymentInput.class, dataSource, new CableDeploymentInputFactory()),
+            SourceException.class);
+    Try<Map<UUID, List<CableDeploymentInput>>, SourceException> deploymentsByLine =
+        deploymentMap.flatMap(map ->
+            Try.of(() -> joinCableDeploymentsByLine(lines, map.values()), SourceException.class));
 
     List<SourceException> exceptions =
         Try.getExceptions(
-            List.of(transformer2WInputs, transformer3WInputs, switches, measurementUnits));
+            transformer2WInputs,
+            transformer3WInputs,
+            switches,
+            measurementUnits,
+            deploymentsByLine);
 
     if (!exceptions.isEmpty()) {
       throw new RawGridException(
-          exceptions.size() + " error(s) occurred while initializing raw grid. ", exceptions);
+          "Exception(s) occurred in "
+              + exceptions.size()
+              + " input file(s) while initializing raw grid.",
+          exceptions);
     } else {
       /* build and return the grid if it is not empty */
       // getOrThrow should not throw an exception in this context, because all exception are
@@ -162,7 +162,8 @@ public class RawGridSource extends AssetEntitySource {
           transformer2WInputs.getOrThrow(),
           transformer3WInputs.getOrThrow(),
           switches.getOrThrow(),
-          measurementUnits.getOrThrow());
+          measurementUnits.getOrThrow(),
+          deploymentsByLine.getOrThrow());
     }
   }
 
@@ -198,12 +199,7 @@ public class RawGridSource extends AssetEntitySource {
    * @return a map of UUID to object- and uuid-unique {@link NodeInput} entities
    */
   public Map<UUID, NodeInput> getNodes(Map<UUID, OperatorInput> operators) throws SourceException {
-    return getEntities(
-            NodeInput.class,
-            dataSource,
-            nodeInputFactory,
-            data -> assetEnricher.apply(data, operators))
-        .collect(toMap());
+    return getEntityMap(NodeInput.class, dataSource, new NodeInputFactory(operators));
   }
 
   /**
@@ -245,9 +241,34 @@ public class RawGridSource extends AssetEntitySource {
       Map<UUID, NodeInput> nodes,
       Map<UUID, LineTypeInput> lineTypeInputs)
       throws SourceException {
-    return getTypedConnectorEntities(
-            LineInput.class, dataSource, lineInputFactory, operators, nodes, lineTypeInputs)
-        .collect(toMap());
+    return getEntityMap(
+        LineInput.class, dataSource, new LineInputFactory(operators, nodes, lineTypeInputs));
+  }
+
+  /**
+   * Joins provided cable deployments to the given lines by line UUID.
+   *
+   * @param lines map of line UUID to any line object (only keys are used)
+   * @param deployments collection of cable deployments to join
+   * @return map keyed by line UUID containing lists of deployments for that line
+   * @throws SourceException if a deployment references an unknown line UUID
+   */
+  public static Map<UUID, List<CableDeploymentInput>> joinCableDeploymentsByLine(
+      Map<UUID, ?> lines, Collection<CableDeploymentInput> deployments) throws SourceException {
+    Map<UUID, List<CableDeploymentInput>> result = new java.util.HashMap<>();
+
+    for (CableDeploymentInput deployment : deployments) {
+      UUID lineUuid = deployment.getLineUuid();
+
+      if (!lines.containsKey(lineUuid)) {
+        throw new SourceException(
+            "Cable deployment references unknown line with uuid " + lineUuid.toString());
+      }
+
+      result.computeIfAbsent(lineUuid, k -> new ArrayList<>()).add(deployment);
+    }
+
+    return result;
   }
 
   /**
@@ -291,13 +312,10 @@ public class RawGridSource extends AssetEntitySource {
       Map<UUID, NodeInput> nodes,
       Map<UUID, Transformer2WTypeInput> transformer2WTypes)
       throws SourceException {
-    return getTypedConnectorEntities(
+    return getEntities(
             Transformer2WInput.class,
             dataSource,
-            transformer2WInputFactory,
-            operators,
-            nodes,
-            transformer2WTypes)
+            new Transformer2WInputFactory(operators, nodes, transformer2WTypes))
         .collect(toSet());
   }
 
@@ -342,19 +360,10 @@ public class RawGridSource extends AssetEntitySource {
       Map<UUID, NodeInput> nodes,
       Map<UUID, Transformer3WTypeInput> transformer3WTypes)
       throws SourceException {
-    WrappedFunction<EntityData, Transformer3WInputEntityData> builder =
-        data ->
-            connectorEnricher
-                .andThen(
-                    biEnrich(
-                        "nodeC",
-                        nodes,
-                        TYPE,
-                        transformer3WTypes,
-                        Transformer3WInputEntityData::new))
-                .apply(data, operators, nodes);
-
-    return getEntities(Transformer3WInput.class, dataSource, transformer3WInputFactory, builder)
+    return getEntities(
+            Transformer3WInput.class,
+            dataSource,
+            new Transformer3WInputFactory(operators, nodes, transformer3WTypes))
         .collect(toSet());
   }
 
@@ -393,11 +402,7 @@ public class RawGridSource extends AssetEntitySource {
    */
   public Set<SwitchInput> getSwitches(
       Map<UUID, OperatorInput> operators, Map<UUID, NodeInput> nodes) throws SourceException {
-    return getEntities(
-            SwitchInput.class,
-            dataSource,
-            switchInputFactory,
-            data -> connectorEnricher.apply(data, operators, nodes))
+    return getEntities(SwitchInput.class, dataSource, new SwitchInputFactory(operators, nodes))
         .collect(toSet());
   }
 
@@ -440,8 +445,7 @@ public class RawGridSource extends AssetEntitySource {
     return getEntities(
             MeasurementUnitInput.class,
             dataSource,
-            measurementUnitInputFactory,
-            data -> nodeAssetEnricher.apply(data, operators, nodes))
+            new MeasurementUnitInputFactory(operators, nodes))
         .collect(toSet());
   }
 }

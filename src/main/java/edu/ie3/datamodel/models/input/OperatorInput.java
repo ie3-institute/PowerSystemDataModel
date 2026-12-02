@@ -5,6 +5,7 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -21,11 +22,24 @@ public class OperatorInput extends UniqueInputEntity {
    * Constructor for an Operator
    *
    * @param uuid Unique identifier
-   * @param id Human readable identifier
+   * @param id Human-readable identifier
    */
   public OperatorInput(UUID uuid, String id) {
     super(uuid);
     this.id = id;
+  }
+
+  /**
+   * Constructor for an Operator
+   *
+   * @param uuid Unique identifier
+   * @param id Human readable identifier
+   * @param additionalInformation That were provided by the source
+   */
+  public OperatorInput(UUID uuid, String id, Map<String, String> additionalInformation) {
+    super(uuid);
+    this.id = id;
+    setAdditionalInformation(additionalInformation);
   }
 
   public String getId() {
@@ -51,7 +65,15 @@ public class OperatorInput extends UniqueInputEntity {
 
   @Override
   public String toString() {
-    return "OperatorInput{" + "uuid=" + getUuid() + ", id='" + id + '\'' + '}';
+    return "OperatorInput{"
+        + "uuid="
+        + getUuid()
+        + ", id='"
+        + id
+        + '\''
+        + ", additionalInformation="
+        + getAdditionalInformation()
+        + '}';
   }
 
   /**
@@ -63,7 +85,7 @@ public class OperatorInput extends UniqueInputEntity {
    * @since 05.06.20
    */
   public static class OperatorInputCopyBuilder
-      extends UniqueEntityCopyBuilder<OperatorInputCopyBuilder> {
+      extends UniqueInputEntityCopyBuilder<OperatorInputCopyBuilder> {
 
     private String id;
 
@@ -74,7 +96,7 @@ public class OperatorInput extends UniqueInputEntity {
 
     @Override
     public OperatorInput build() {
-      return new OperatorInput(getUuid(), id);
+      return new OperatorInput(getUuid(), id, getAdditionalInformation());
     }
 
     public OperatorInputCopyBuilder id(String id) {

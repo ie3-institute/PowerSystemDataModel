@@ -5,27 +5,40 @@
 */
 package edu.ie3.datamodel.utils.validation;
 
-import edu.ie3.datamodel.exceptions.*;
+import edu.ie3.datamodel.exceptions.FailedValidationException;
+import edu.ie3.datamodel.exceptions.InvalidEntityException;
+import edu.ie3.datamodel.exceptions.UnsafeEntityException;
+import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.models.UniqueEntity;
 import edu.ie3.datamodel.models.input.AssetInput;
 import edu.ie3.datamodel.models.input.AssetTypeInput;
 import edu.ie3.datamodel.models.input.MeasurementUnitInput;
 import edu.ie3.datamodel.models.input.NodeInput;
+import edu.ie3.datamodel.models.input.SoilLayer;
+import edu.ie3.datamodel.models.input.SoilType;
 import edu.ie3.datamodel.models.input.connector.ConnectorInput;
+import edu.ie3.datamodel.models.input.connector.type.CableTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.LineTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer2WTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer3WTypeInput;
+import edu.ie3.datamodel.models.input.container.EnergyManagementUnits;
 import edu.ie3.datamodel.models.input.container.GridContainer;
+import edu.ie3.datamodel.models.input.container.RawGridElements;
+import edu.ie3.datamodel.models.input.container.SoilData;
+import edu.ie3.datamodel.models.input.container.SystemParticipants;
 import edu.ie3.datamodel.models.input.container.ThermalGrid;
-import edu.ie3.datamodel.models.input.graphics.GraphicInput;
 import edu.ie3.datamodel.models.input.system.SystemParticipantInput;
 import edu.ie3.datamodel.models.input.system.type.SystemParticipantTypeInput;
 import edu.ie3.datamodel.models.input.thermal.ThermalUnitInput;
 import edu.ie3.datamodel.utils.Try;
-import edu.ie3.datamodel.utils.Try.*;
-import java.util.*;
+import edu.ie3.datamodel.utils.Try.Failure;
+import edu.ie3.datamodel.utils.Try.Success;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.measure.Quantity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +46,33 @@ import org.slf4j.LoggerFactory;
 /** Basic Sanity validation tools for entities */
 public class ValidationUtils {
   protected static final Logger logger = LoggerFactory.getLogger(ValidationUtils.class);
+
+  protected record NamedQuantity(String name, Quantity<?> value) {}
+
+  /**
+   * Creates a Stream of NamedQuantity objects from alternating name/value pairs. Each pair consists
+   * of:
+   *
+   * <ul>
+   *   <li>a string representing the field name
+   *   <li>a quantity representing the corresponding value
+   * </ul>
+   *
+   * The number of arguments must be even; otherwise an IllegalArgumentException is thrown.
+   *
+   * @param nameValuePairs alternating sequence of field names and quantities
+   * @return a stream of NamedQuantity instances built from the provided pairs
+   * @throws IllegalArgumentException if an uneven number of arguments is supplied
+   */
+  protected static Stream<NamedQuantity> quantities(Object... nameValuePairs) {
+    if (nameValuePairs.length % 2 != 0)
+      throw new IllegalArgumentException("Uneven number of arguments – must be name/value pairs");
+
+    return IntStream.range(0, nameValuePairs.length / 2)
+        .mapToObj(i ->
+            new NamedQuantity(
+                (String) nameValuePairs[i * 2], (Quantity<?>) nameValuePairs[i * 2 + 1]));
+  }
 
   /** Private Constructor as this class is not meant to be instantiated */
   protected ValidationUtils() {
@@ -59,21 +99,26 @@ public class ValidationUtils {
   public static void check(Object obj) throws ValidationException {
     checkNonNull(obj, "an object").getOrThrow();
 
-    List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
-
-    if (AssetInput.class.isAssignableFrom(obj.getClass())) {
-      exceptions.addAll(checkAsset((AssetInput) obj));
-    } else if (GridContainer.class.isAssignableFrom(obj.getClass())) {
-      exceptions.addAll(GridContainerValidationUtils.check((GridContainer) obj));
-    } else if (GraphicInput.class.isAssignableFrom(obj.getClass())) {
-      exceptions.addAll(GraphicValidationUtils.check((GraphicInput) obj));
-    } else if (AssetTypeInput.class.isAssignableFrom(obj.getClass())) {
-      exceptions.addAll(checkAssetType((AssetTypeInput) obj));
-    } else if (ThermalGrid.class.isAssignableFrom(obj.getClass())) {
-      exceptions.addAll(ThermalValidationUtils.check((ThermalGrid) obj));
-    } else {
-      logNotImplemented(obj);
-    }
+    List<Try<Void, ? extends ValidationException>> exceptions =
+        switch (obj) {
+          case AssetInput asset -> checkAsset(asset);
+          case GridContainer gridContainer -> GridContainerValidationUtils.check(gridContainer);
+          case RawGridElements rawGridElements ->
+              GridContainerValidationUtils.checkRawGridElements(rawGridElements);
+          case SystemParticipants systemParticipants ->
+              GridContainerValidationUtils.checkSystemParticipants(systemParticipants);
+          case EnergyManagementUnits emUnits ->
+              GridContainerValidationUtils.checkEnergyManagementUnits(emUnits);
+          case SoilData soilData -> GridContainerValidationUtils.checkSoilData(soilData);
+          case AssetTypeInput assetType -> checkAssetType(assetType);
+          case ThermalGrid thermalGrid -> ThermalValidationUtils.check(thermalGrid);
+          case SoilType soilType -> SoilValidationUtils.check(soilType);
+          case SoilLayer soilLayer -> SoilValidationUtils.check(soilLayer);
+          default -> {
+            logNotImplemented(obj);
+            yield List.of();
+          }
+        };
 
     List<? extends ValidationException> list =
         exceptions.stream()
@@ -126,20 +171,18 @@ public class ValidationUtils {
         assetInput
             .getOperationTime()
             .getEndDate()
-            .ifPresent(
-                endDate ->
-                    assetInput
-                        .getOperationTime()
-                        .getStartDate()
-                        .ifPresent(
-                            startDate -> {
-                              if (endDate.isBefore(startDate))
-                                exceptions.add(
-                                    new Failure<>(
-                                        new InvalidEntityException(
-                                            "Operation start time of the asset has to be before end time",
-                                            assetInput)));
-                            }));
+            .ifPresent(endDate ->
+                assetInput
+                    .getOperationTime()
+                    .getStartDate()
+                    .ifPresent(startDate -> {
+                      if (endDate.isBefore(startDate))
+                        exceptions.add(
+                            new Failure<>(
+                                new InvalidEntityException(
+                                    "Operation start time of the asset has to be before end time",
+                                    assetInput)));
+                    }));
       }
     }
 
@@ -200,6 +243,8 @@ public class ValidationUtils {
     // Further checks for subclasses
     if (LineTypeInput.class.isAssignableFrom(assetTypeInput.getClass()))
       exceptions.addAll(ConnectorValidationUtils.checkLineType((LineTypeInput) assetTypeInput));
+    else if (CableTypeInput.class.isAssignableFrom(assetTypeInput.getClass()))
+      exceptions.addAll(ConnectorValidationUtils.checkCableType((CableTypeInput) assetTypeInput));
     else if (Transformer2WTypeInput.class.isAssignableFrom(assetTypeInput.getClass()))
       exceptions.addAll(
           ConnectorValidationUtils.checkTransformer2WType((Transformer2WTypeInput) assetTypeInput));
@@ -241,11 +286,11 @@ public class ValidationUtils {
    * Goes through the provided quantities and reports those, that have negative value via synoptic
    * {@link UnsafeEntityException}
    *
-   * @param quantities Array of quantities to check
+   * @param quantities Stream of quantities to check
    * @param entity Unique entity holding the malformed quantities
    */
-  protected static void detectNegativeQuantities(Quantity<?>[] quantities, UniqueEntity entity)
-      throws InvalidEntityException {
+  protected static void detectNegativeQuantities(
+      Stream<NamedQuantity> quantities, UniqueEntity entity) throws InvalidEntityException {
     Predicate<Quantity<?>> predicate = quantity -> quantity.getValue().doubleValue() < 0d;
     detectMalformedQuantities(
         quantities, entity, predicate, "The following quantities have to be zero or positive");
@@ -255,23 +300,24 @@ public class ValidationUtils {
    * Goes through the provided quantities and reports those, that are zero or have negative value
    * via synoptic {@link UnsafeEntityException}
    *
-   * @param quantities Array of quantities to check
+   * @param quantities Stream of quantities to check
    * @param entity Unique entity holding the malformed quantities
    */
   protected static void detectZeroOrNegativeQuantities(
-      Quantity<?>[] quantities, UniqueEntity entity) throws InvalidEntityException {
+      Stream<NamedQuantity> quantities, UniqueEntity entity) throws InvalidEntityException {
     Predicate<Quantity<?>> predicate = quantity -> quantity.getValue().doubleValue() <= 0d;
     detectMalformedQuantities(
         quantities, entity, predicate, "The following quantities have to be positive");
   }
+
   /**
    * Goes through the provided quantities and reports those, that have positive value via
    *
-   * @param quantities Array of quantities to check
+   * @param quantities Stream of quantities to check
    * @param entity Unique entity holding the malformed quantities
    */
-  protected static void detectPositiveQuantities(Quantity<?>[] quantities, UniqueEntity entity)
-      throws InvalidEntityException {
+  protected static void detectPositiveQuantities(
+      Stream<NamedQuantity> quantities, UniqueEntity entity) throws InvalidEntityException {
     Predicate<Quantity<?>> predicate = quantity -> quantity.getValue().doubleValue() > 0d;
     detectMalformedQuantities(
         quantities, entity, predicate, "The following quantities have to be negative");
@@ -281,18 +327,21 @@ public class ValidationUtils {
    * Goes through the provided quantities and reports those, that do fulfill the given predicate via
    * synoptic {@link UnsafeEntityException}
    *
-   * @param quantities Array of quantities to check
+   * @param quantities Stream of quantities to check
    * @param entity Unique entity holding the malformed quantities
    * @param predicate Predicate to detect the malformed quantities
    * @param msg Message prefix to use for the exception message: [msg]: [malformedQuantities]
    */
   protected static void detectMalformedQuantities(
-      Quantity<?>[] quantities, UniqueEntity entity, Predicate<Quantity<?>> predicate, String msg)
+      Stream<NamedQuantity> quantities,
+      UniqueEntity entity,
+      Predicate<Quantity<?>> predicate,
+      String msg)
       throws InvalidEntityException {
     String malformedQuantities =
-        Arrays.stream(quantities)
-            .filter(predicate)
-            .map(Quantity::toString)
+        quantities
+            .filter(q -> predicate.test(q.value()))
+            .map(q -> q.name + "=" + q.value())
             .collect(Collectors.joining(", "));
     if (!malformedQuantities.isEmpty()) {
       throw new InvalidEntityException(msg + ": " + malformedQuantities, entity);

@@ -5,7 +5,6 @@
 */
 package edu.ie3.datamodel.io.source;
 
-import edu.ie3.datamodel.exceptions.FailedValidationException;
 import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.factory.result.*;
@@ -20,13 +19,8 @@ import edu.ie3.datamodel.models.result.system.*;
 import edu.ie3.datamodel.models.result.thermal.CylindricalStorageResult;
 import edu.ie3.datamodel.models.result.thermal.DomesticHotWaterStorageResult;
 import edu.ie3.datamodel.models.result.thermal.ThermalHouseResult;
-import edu.ie3.datamodel.utils.Try;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Interface that provides the capability to build entities of type {@link ResultEntity} container
@@ -37,77 +31,39 @@ import java.util.stream.Stream;
  */
 public class ResultEntitySource extends EntitySource {
 
-  private final SystemParticipantResultFactory systemParticipantResultFactory;
-  private final ThermalResultFactory thermalResultFactory;
-  private final SwitchResultFactory switchResultFactory;
-  private final NodeResultFactory nodeResultFactory;
-  private final ConnectorResultFactory connectorResultFactory;
-  private final CongestionResultFactory congestionResultFactory;
-  private final FlexOptionsResultFactory flexOptionsResultFactory;
-
   private final DataSource dataSource;
 
   public ResultEntitySource(DataSource dataSource) {
     this.dataSource = dataSource;
-
-    // init factories
-    this.systemParticipantResultFactory = new SystemParticipantResultFactory();
-    this.thermalResultFactory = new ThermalResultFactory();
-    this.switchResultFactory = new SwitchResultFactory();
-    this.nodeResultFactory = new NodeResultFactory();
-    this.connectorResultFactory = new ConnectorResultFactory();
-    this.congestionResultFactory = new CongestionResultFactory();
-    this.flexOptionsResultFactory = new FlexOptionsResultFactory();
-  }
-
-  public ResultEntitySource(DataSource dataSource, DateTimeFormatter dateTimeFormatter) {
-    this.dataSource = dataSource;
-
-    // init factories
-    this.systemParticipantResultFactory = new SystemParticipantResultFactory(dateTimeFormatter);
-    this.thermalResultFactory = new ThermalResultFactory();
-    this.switchResultFactory = new SwitchResultFactory();
-    this.nodeResultFactory = new NodeResultFactory();
-    this.connectorResultFactory = new ConnectorResultFactory();
-    this.congestionResultFactory = new CongestionResultFactory();
-    this.flexOptionsResultFactory = new FlexOptionsResultFactory();
   }
 
   @Override
   public void validate() throws ValidationException {
-    List<Try<Void, ValidationException>> participantResults =
-        new ArrayList<>(
-            Stream.of(
-                    LoadResult.class,
-                    FixedFeedInResult.class,
-                    BmResult.class,
-                    PvResult.class,
-                    ChpResult.class,
-                    WecResult.class,
-                    StorageResult.class,
-                    EvcsResult.class,
-                    EvResult.class,
-                    HpResult.class,
-                    EmResult.class)
-                .map(c -> validate(c, dataSource, systemParticipantResultFactory))
-                .toList());
-
-    participantResults.addAll(
-        List.of(
-            validate(ThermalHouseResult.class, dataSource, thermalResultFactory),
-            validate(CylindricalStorageResult.class, dataSource, thermalResultFactory),
-            validate(DomesticHotWaterStorageResult.class, dataSource, thermalResultFactory),
-            validate(SwitchResult.class, dataSource, switchResultFactory),
-            validate(NodeResult.class, dataSource, nodeResultFactory),
-            validate(LineResult.class, dataSource, connectorResultFactory),
-            validate(Transformer2WResult.class, dataSource, connectorResultFactory),
-            validate(Transformer3WResult.class, dataSource, connectorResultFactory),
-            validate(FlexOptionsResult.class, dataSource, flexOptionsResultFactory),
-            validate(CongestionResult.class, dataSource, congestionResultFactory)));
-
-    Try.scanCollection(participantResults, Void.class)
-        .transformF(FailedValidationException::new)
-        .getOrThrow();
+    validate(
+        dataSource,
+        LoadResult.class,
+        FixedFeedInResult.class,
+        AcResult.class,
+        BmResult.class,
+        PvResult.class,
+        ChpResult.class,
+        WecResult.class,
+        StorageResult.class,
+        EvcsResult.class,
+        EvResult.class,
+        HpResult.class,
+        EmResult.class,
+        ThermalHouseResult.class,
+        CylindricalStorageResult.class,
+        DomesticHotWaterStorageResult.class,
+        SwitchResult.class,
+        NodeResult.class,
+        LineResult.class,
+        Transformer2WResult.class,
+        Transformer3WResult.class,
+        PowerLimitFlexOptionsResult.class,
+        EnergyBoundariesFlexOptionsResult.class,
+        CongestionResult.class);
   }
 
   /**
@@ -120,7 +76,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link NodeResult} entities
    */
   public Set<NodeResult> getNodeResults() throws SourceException {
-    return getResultEntities(NodeResult.class, nodeResultFactory);
+    return getResultEntities(NodeResult.class, new NodeResultFactory());
   }
 
   /**
@@ -134,7 +90,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link SwitchResult} entities
    */
   public Set<SwitchResult> getSwitchResults() throws SourceException {
-    return getResultEntities(SwitchResult.class, switchResultFactory);
+    return getResultEntities(SwitchResult.class, new SwitchResultFactory());
   }
 
   /**
@@ -147,7 +103,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link LineResult} entities
    */
   public Set<LineResult> getLineResults() throws SourceException {
-    return getResultEntities(LineResult.class, connectorResultFactory);
+    return getResultEntities(LineResult.class, new ConnectorResultFactory<>(LineResult.class));
   }
 
   /**
@@ -161,7 +117,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link Transformer2WResult} entities
    */
   public Set<Transformer2WResult> getTransformer2WResultResults() throws SourceException {
-    return getResultEntities(Transformer2WResult.class, connectorResultFactory);
+    return getResultEntities(
+        Transformer2WResult.class, new ConnectorResultFactory<>(Transformer2WResult.class));
   }
 
   /**
@@ -175,21 +132,39 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link Transformer3WResult} entities
    */
   public Set<Transformer3WResult> getTransformer3WResultResults() throws SourceException {
-    return getResultEntities(Transformer3WResult.class, connectorResultFactory);
+    return getResultEntities(
+        Transformer3WResult.class, new ConnectorResultFactory<>(Transformer3WResult.class));
   }
 
   /**
-   * Returns a unique set of {@link FlexOptionsResult} instances.
+   * Returns a unique set of {@link PowerLimitFlexOptionsResult} instances.
    *
    * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
-   * java.util.UUID} uniqueness of the provided {@link FlexOptionsResult} which has to be checked
-   * manually, as {@link FlexOptionsResult#equals(Object)} is NOT restricted by the uuid of {@link
-   * FlexOptionsResult}.
+   * java.util.UUID} uniqueness of the provided {@link PowerLimitFlexOptionsResult} which has to be
+   * checked manually, as {@link PowerLimitFlexOptionsResult#equals(Object)} is NOT restricted by
+   * the uuid of {@link PowerLimitFlexOptionsResult}.
    *
-   * @return a set of object and uuid unique {@link FlexOptionsResult} entities
+   * @return a set of object and uuid unique {@link PowerLimitFlexOptionsResult} entities
    */
-  public Set<FlexOptionsResult> getFlexOptionsResults() throws SourceException {
-    return getResultEntities(FlexOptionsResult.class, flexOptionsResultFactory);
+  public Set<PowerLimitFlexOptionsResult> getPowerLimitFlexOptionsResults() throws SourceException {
+    return getResultEntities(
+        PowerLimitFlexOptionsResult.class, new PowerLimitFlexOptionsResultFactory());
+  }
+
+  /**
+   * Returns a unique set of {@link EnergyBoundariesFlexOptionsResult} instances.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * java.util.UUID} uniqueness of the provided {@link EnergyBoundariesFlexOptionsResult} which has
+   * to be checked manually, as {@link EnergyBoundariesFlexOptionsResult#equals(Object)} is NOT
+   * restricted by the uuid of {@link EnergyBoundariesFlexOptionsResult}.
+   *
+   * @return a set of object and uuid unique {@link EnergyBoundariesFlexOptionsResult} entities.
+   */
+  public Set<EnergyBoundariesFlexOptionsResult> getEnergyBoundariesFlexOptionsResults()
+      throws SourceException {
+    return getResultEntities(
+        EnergyBoundariesFlexOptionsResult.class, new EnergyBoundariesFlexOptionsResultFactory());
   }
 
   /**
@@ -202,7 +177,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link LoadResult} entities
    */
   public Set<LoadResult> getLoadResults() throws SourceException {
-    return getResultEntities(LoadResult.class, systemParticipantResultFactory);
+    return getResultEntities(
+        LoadResult.class, new SystemParticipantResultFactory<>(LoadResult.class));
   }
 
   /**
@@ -215,7 +191,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link PvResult} entities
    */
   public Set<PvResult> getPvResults() throws SourceException {
-    return getResultEntities(PvResult.class, systemParticipantResultFactory);
+    return getResultEntities(PvResult.class, new SystemParticipantResultFactory<>(PvResult.class));
   }
 
   /**
@@ -229,7 +205,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link FixedFeedInResult} entities
    */
   public Set<FixedFeedInResult> getFixedFeedInResults() throws SourceException {
-    return getResultEntities(FixedFeedInResult.class, systemParticipantResultFactory);
+    return getResultEntities(
+        FixedFeedInResult.class, new SystemParticipantResultFactory<>(FixedFeedInResult.class));
   }
 
   /**
@@ -242,7 +219,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link BmResult} entities
    */
   public Set<BmResult> getBmResults() throws SourceException {
-    return getResultEntities(BmResult.class, systemParticipantResultFactory);
+    return getResultEntities(BmResult.class, new SystemParticipantResultFactory<>(BmResult.class));
   }
 
   /**
@@ -255,7 +232,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link ChpResult} entities
    */
   public Set<ChpResult> getChpResults() throws SourceException {
-    return getResultEntities(ChpResult.class, systemParticipantResultFactory);
+    return getResultEntities(
+        ChpResult.class, new SystemParticipantResultFactory<>(ChpResult.class));
   }
 
   /**
@@ -268,7 +246,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link WecResult} entities
    */
   public Set<WecResult> getWecResults() throws SourceException {
-    return getResultEntities(WecResult.class, systemParticipantResultFactory);
+    return getResultEntities(
+        WecResult.class, new SystemParticipantResultFactory<>(WecResult.class));
   }
 
   /**
@@ -282,7 +261,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link StorageResult} entities
    */
   public Set<StorageResult> getStorageResults() throws SourceException {
-    return getResultEntities(StorageResult.class, systemParticipantResultFactory);
+    return getResultEntities(
+        StorageResult.class, new SystemParticipantResultFactory<>(StorageResult.class));
   }
 
   /**
@@ -295,7 +275,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link EvcsResult} entities
    */
   public Set<EvcsResult> getEvcsResults() throws SourceException {
-    return getResultEntities(EvcsResult.class, systemParticipantResultFactory);
+    return getResultEntities(
+        EvcsResult.class, new SystemParticipantResultFactory<>(EvcsResult.class));
   }
 
   /**
@@ -308,7 +289,20 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link EvResult} entities
    */
   public Set<EvResult> getEvResults() throws SourceException {
-    return getResultEntities(EvResult.class, systemParticipantResultFactory);
+    return getResultEntities(EvResult.class, new SystemParticipantResultFactory<>(EvResult.class));
+  }
+
+  /**
+   * Returns a unique set of {@link AcResult} instances.
+   *
+   * <p>This set has to be unique in the sense of object uniqueness but also in the sense of {@link
+   * java.util.UUID} uniqueness of the provided {@link AcResult} which has to be checked manually,
+   * as {@link AcResult#equals(Object)} is NOT restricted by the uuid of {@link AcResult}.
+   *
+   * @return a set of object and uuid unique {@link AcResult} entities
+   */
+  public Set<AcResult> getAcResults() throws SourceException {
+    return getResultEntities(AcResult.class, new SystemParticipantResultFactory<>(AcResult.class));
   }
 
   /**
@@ -321,7 +315,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link HpResult} entities
    */
   public Set<HpResult> getHpResults() throws SourceException {
-    return getResultEntities(HpResult.class, systemParticipantResultFactory);
+    return getResultEntities(HpResult.class, new SystemParticipantResultFactory<>(HpResult.class));
   }
 
   /**
@@ -335,7 +329,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link CylindricalStorageResult} entities
    */
   public Set<CylindricalStorageResult> getCylindricalStorageResult() throws SourceException {
-    return getResultEntities(CylindricalStorageResult.class, thermalResultFactory);
+    return getResultEntities(
+        CylindricalStorageResult.class, new ThermalResultFactory<>(CylindricalStorageResult.class));
   }
 
   /**
@@ -350,7 +345,9 @@ public class ResultEntitySource extends EntitySource {
    */
   public Set<DomesticHotWaterStorageResult> getDomesticHotWaterStorageResult()
       throws SourceException {
-    return getResultEntities(DomesticHotWaterStorageResult.class, thermalResultFactory);
+    return getResultEntities(
+        DomesticHotWaterStorageResult.class,
+        new ThermalResultFactory<>(DomesticHotWaterStorageResult.class));
   }
 
   /**
@@ -364,7 +361,8 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link ThermalHouseResult} entities
    */
   public Set<ThermalHouseResult> getThermalHouseResults() throws SourceException {
-    return getResultEntities(ThermalHouseResult.class, thermalResultFactory);
+    return getResultEntities(
+        ThermalHouseResult.class, new ThermalResultFactory<>(ThermalHouseResult.class));
   }
 
   /**
@@ -377,7 +375,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and uuid unique {@link EmResult} entities
    */
   public Set<EmResult> getEmResults() throws SourceException {
-    return getResultEntities(EmResult.class, systemParticipantResultFactory);
+    return getResultEntities(EmResult.class, new SystemParticipantResultFactory<>(EmResult.class));
   }
 
   /**
@@ -386,7 +384,7 @@ public class ResultEntitySource extends EntitySource {
    * @return a set of object and subgrid unique {@link CongestionResult} entities
    */
   public Set<CongestionResult> getCongestionResults() throws SourceException {
-    return getResultEntities(CongestionResult.class, congestionResultFactory);
+    return getResultEntities(CongestionResult.class, new CongestionResultFactory());
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -399,12 +397,10 @@ public class ResultEntitySource extends EntitySource {
    * @param factory for building the entity
    * @return a set of entities
    * @param <T> type of entity
+   * @param <R> type of returned entity
    */
-  @SuppressWarnings("unchecked")
-  private <T extends ResultEntity> Set<T> getResultEntities(
-      Class<T> entityClass, ResultEntityFactory<? extends ResultEntity> factory)
-      throws SourceException {
-    return getEntities(entityClass, dataSource, (ResultEntityFactory<T>) factory, t -> t)
-        .collect(Collectors.toSet());
+  private <T extends ResultEntity, R extends T> Set<R> getResultEntities(
+      Class<R> entityClass, ResultEntityFactory<T, R> factory) throws SourceException {
+    return getEntities(entityClass, dataSource, factory).collect(Collectors.toSet());
   }
 }

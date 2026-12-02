@@ -9,10 +9,12 @@ import edu.ie3.datamodel.exceptions.EntityProcessorException;
 import edu.ie3.datamodel.models.Entity;
 import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.utils.Try;
-import edu.ie3.datamodel.utils.Try.*;
+import edu.ie3.datamodel.utils.Try.Failure;
+import edu.ie3.datamodel.utils.Try.Success;
 import edu.ie3.util.exceptions.QuantityException;
-import java.lang.reflect.Method;
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.SortedMap;
 import javax.measure.Quantity;
 import javax.measure.quantity.Energy;
 import javax.measure.quantity.Power;
@@ -31,7 +33,7 @@ public abstract class EntityProcessor<T extends Entity> extends Processor<T> {
 
   public static final Logger log = LoggerFactory.getLogger(EntityProcessor.class);
   protected final String[] headerElements;
-  private final SortedMap<String, Method> fieldNameToMethod;
+  private final SortedMap<String, GetterMethod> fieldNameToMethod;
 
   private static final String NODE_INTERNAL = "nodeInternal";
 
@@ -43,7 +45,7 @@ public abstract class EntityProcessor<T extends Entity> extends Processor<T> {
   protected EntityProcessor(Class<? extends T> registeredClass) throws EntityProcessorException {
     super(registeredClass);
     this.fieldNameToMethod =
-        mapFieldNameToGetter(registeredClass, Collections.singleton(NODE_INTERNAL));
+        mapFieldNameToGetter(registeredClass, List.of(NODE_INTERNAL, ADDITIONAL_INFORMATION));
     this.headerElements = fieldNameToMethod.keySet().toArray(new String[0]);
   }
 
@@ -72,25 +74,26 @@ public abstract class EntityProcessor<T extends Entity> extends Processor<T> {
   protected Try<String, QuantityException> handleProcessorSpecificQuantity(
       Quantity<?> quantity, String fieldName) {
     return switch (fieldName) {
-      case "energy", "eConsAnnual", "eStorage":
-        yield Success.of(
-            quantityValToOptionalString(quantity.asType(Energy.class).to(StandardUnits.ENERGY_IN)));
-      case "q":
-        yield Success.of(
-            quantityValToOptionalString(
-                quantity.asType(Power.class).to(StandardUnits.REACTIVE_POWER_IN)));
-      case "p", "pMax", "pOwn", "pThermal":
-        yield Success.of(
-            quantityValToOptionalString(
-                quantity.asType(Power.class).to(StandardUnits.ACTIVE_POWER_IN)));
-      default:
-        yield Failure.of(
-            new QuantityException(
-                "Cannot process quantity with value '"
-                    + quantity
-                    + "' for field with name "
-                    + fieldName
-                    + " in input entity processing!"));
+      case "energy", "eConsAnnual", "eStorage" ->
+          Success.of(
+              quantityValToOptionalString(
+                  quantity.asType(Energy.class).to(StandardUnits.ENERGY_IN)));
+      case "q" ->
+          Success.of(
+              quantityValToOptionalString(
+                  quantity.asType(Power.class).to(StandardUnits.REACTIVE_POWER_IN)));
+      case "p", "pMax", "pOwn", "pThermal" ->
+          Success.of(
+              quantityValToOptionalString(
+                  quantity.asType(Power.class).to(StandardUnits.ACTIVE_POWER_IN)));
+      default ->
+          Failure.of(
+              new QuantityException(
+                  "Cannot process quantity with value '"
+                      + quantity
+                      + "' for field with name "
+                      + fieldName
+                      + " in input entity processing!"));
     };
   }
 

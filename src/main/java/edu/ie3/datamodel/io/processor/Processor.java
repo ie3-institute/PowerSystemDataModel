@@ -6,24 +6,30 @@
 package edu.ie3.datamodel.io.processor;
 
 import edu.ie3.datamodel.exceptions.EntityProcessorException;
-import edu.ie3.datamodel.io.factory.input.NodeInputFactory;
+import edu.ie3.datamodel.io.factory.typeinput.json.CableTypeJsonCodec;
+import edu.ie3.datamodel.io.naming.FieldNamingStrategy;
 import edu.ie3.datamodel.io.processor.result.ResultEntityProcessor;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.UniqueEntity;
 import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.connector.SwitchInput;
+import edu.ie3.datamodel.models.input.connector.type.ConductorInput;
+import edu.ie3.datamodel.models.input.connector.type.LayerInput;
+import edu.ie3.datamodel.models.input.connector.type.ScreenLayerInput;
 import edu.ie3.datamodel.models.input.system.characteristic.CharacteristicInput;
+import edu.ie3.datamodel.models.input.system.type.evcslocation.EvcsLocationType;
 import edu.ie3.datamodel.models.profile.LoadProfile;
+import edu.ie3.datamodel.models.profile.PowerProfileKey;
 import edu.ie3.datamodel.models.result.CongestionResult;
 import edu.ie3.datamodel.models.voltagelevels.VoltageLevel;
 import edu.ie3.datamodel.utils.Try;
-import edu.ie3.datamodel.utils.Try.*;
+import edu.ie3.datamodel.utils.Try.Failure;
+import edu.ie3.datamodel.utils.Try.Success;
 import edu.ie3.util.TimeUtil;
 import edu.ie3.util.exceptions.QuantityException;
 import java.beans.Introspector;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -32,6 +38,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.io.geojson.GeoJsonWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
 
 /**
  * Basic sketch and skeleton for a processors including all functions that apply for all needed
@@ -57,19 +64,25 @@ public abstract class Processor<T> {
           "pOwn",
           "pThermal",
           "pRef",
-          "pMin");
+          "pMin",
+          "eState",
+          "eMin",
+          "eMax");
+
+  protected static final String ADDITIONAL_INFORMATION = "additionalInformation";
 
   private static final GeoJsonWriter geoJsonWriter = new GeoJsonWriter();
+  private static final CableTypeJsonCodec CABLE_JSON_CODEC = new CableTypeJsonCodec();
 
   private static final String OPERATION_TIME_FIELD_NAME = OperationTime.class.getSimpleName();
-  private static final String OPERATES_FROM = "operatesFrom";
-  private static final String OPERATES_UNTIL = "operatesUntil";
+  private static final String OPERATES_FROM = FieldNamingStrategy.OPERATES_FROM;
+  private static final String OPERATES_UNTIL = FieldNamingStrategy.OPERATES_UNTIL;
 
-  private static final String VOLT_LVL_FIELD_NAME = "voltLvl";
-  private static final String VOLT_LVL = NodeInputFactory.VOLT_LVL;
-  private static final String V_RATED = NodeInputFactory.V_RATED;
+  private static final String VOLT_LVL_FIELD_NAME = FieldNamingStrategy.VOLT_LVL;
+  private static final String VOLT_LVL = FieldNamingStrategy.VOLT_LVL;
+  private static final String V_RATED = FieldNamingStrategy.V_RATED;
 
-  private static final String PARALLEL_DEVICES = "parallelDevices";
+  private static final String PARALLEL_DEVICES = FieldNamingStrategy.PARALLEL_DEVICES;
 
   /**
    * Instantiates a Processor for a foreseen class
@@ -110,9 +123,9 @@ public abstract class Processor<T> {
    * @param cls class to use for mapping
    * @return a map of all field values of the class
    */
-  protected SortedMap<String, Method> mapFieldNameToGetter(Class<?> cls)
+  protected SortedMap<String, GetterMethod> mapFieldNameToGetter(Class<?> cls)
       throws EntityProcessorException {
-    return mapFieldNameToGetter(cls, Collections.emptyList());
+    return mapFieldNameToGetter(cls, Collections.singleton(ADDITIONAL_INFORMATION));
   }
 
   /**
@@ -122,37 +135,37 @@ public abstract class Processor<T> {
    * @param ignoreFields A collection of all field names to ignore during process
    * @return a map of all field values of the class
    */
-  protected SortedMap<String, Method> mapFieldNameToGetter(
+  protected SortedMap<String, GetterMethod> mapFieldNameToGetter(
       Class<?> cls, Collection<String> ignoreFields) throws EntityProcessorException {
     try {
-      final LinkedHashMap<String, Method> resFieldNameToMethod = new LinkedHashMap<>();
+      final LinkedHashMap<String, GetterMethod> resFieldNameToMethod = new LinkedHashMap<>();
       Arrays.stream(Introspector.getBeanInfo(cls, Object.class).getPropertyDescriptors())
           // filter out properties with setters only
           .filter(pd -> Objects.nonNull(pd.getReadMethod()))
           .filter(pd -> !ignoreFields.contains(pd.getName()))
-          .filter(
-              pd ->
-                  // switches can never be parallel but have this field due to inheritance -> filter
-                  // it out as it cannot be passed into the constructor
-                  !(registeredClass.equals(SwitchInput.class)
-                      && pd.getName().equalsIgnoreCase(PARALLEL_DEVICES)))
-          .forEach(
-              pd -> {
-                String fieldName = pd.getName();
-                // OperationTime needs to be replaced by operatesFrom and operatesUntil
-                if (fieldName.equalsIgnoreCase(OPERATION_TIME_FIELD_NAME)) {
-                  fieldName = OPERATES_FROM;
-                  resFieldNameToMethod.put(OPERATES_UNTIL, pd.getReadMethod());
-                }
+          .filter(pd ->
+              // switches can never be parallel but have this field due to inheritance -> filter
+              // it out as it cannot be passed into the constructor
+              !(registeredClass.equals(SwitchInput.class)
+                  && pd.getName().equalsIgnoreCase(PARALLEL_DEVICES)))
+          .forEach(pd -> {
+            String fieldName = pd.getName();
+            GetterMethod method = new GetterMethod(pd.getReadMethod());
 
-                // VoltageLevel needs to be replaced by id and nominalVoltage
-                if (fieldName.equalsIgnoreCase(VOLT_LVL_FIELD_NAME)) {
-                  fieldName = V_RATED;
-                  resFieldNameToMethod.put(VOLT_LVL, pd.getReadMethod());
-                }
+            // OperationTime needs to be replaced by operatesFrom and operatesUntil
+            if (fieldName.equalsIgnoreCase(OPERATION_TIME_FIELD_NAME)) {
+              fieldName = OPERATES_FROM;
+              resFieldNameToMethod.put(OPERATES_UNTIL, method);
+            }
 
-                resFieldNameToMethod.put(fieldName, pd.getReadMethod());
-              });
+            // VoltageLevel needs to be replaced by id and nominalVoltage
+            if (fieldName.equalsIgnoreCase(VOLT_LVL_FIELD_NAME)) {
+              fieldName = V_RATED;
+              resFieldNameToMethod.put(VOLT_LVL, method);
+            }
+
+            resFieldNameToMethod.put(fieldName, method);
+          });
 
       return putUuidFirst(resFieldNameToMethod);
     } catch (Exception e) {
@@ -183,12 +196,12 @@ public abstract class Processor<T> {
    * @return Mapping from field name to value as String representation
    */
   protected LinkedHashMap<String, String> processObject(
-      Object object, Map<String, Method> fieldNameToGetter) throws EntityProcessorException {
+      Object object, Map<String, GetterMethod> fieldNameToGetter) throws EntityProcessorException {
     try {
       LinkedHashMap<String, String> resultMap = new LinkedHashMap<>();
-      for (Map.Entry<String, Method> entry : fieldNameToGetter.entrySet()) {
+      for (Map.Entry<String, GetterMethod> entry : fieldNameToGetter.entrySet()) {
         String fieldName = entry.getKey();
-        Method getter = entry.getValue();
+        GetterMethod getter = entry.getValue();
         Optional<Object> methodReturnObjectOpt = Optional.ofNullable(getter.invoke(object));
 
         if (methodReturnObjectOpt.isPresent()) {
@@ -212,13 +225,14 @@ public abstract class Processor<T> {
    * @param fieldName Name of the foreseen field
    * @return A String representation of the result
    */
-  protected String processMethodResult(Object methodReturnObject, Method method, String fieldName)
+  protected String processMethodResult(
+      Object methodReturnObject, GetterMethod method, String fieldName)
       throws EntityProcessorException {
 
     StringBuilder resultStringBuilder = new StringBuilder();
 
-    switch (method.getReturnType().getSimpleName()) {
-        // primitives (Boolean, Character, Byte, Short, Integer, Long, Float, Double, String,
+    switch (method.returnType()) {
+      // primitives (Boolean, Character, Byte, Short, Integer, Long, Float, Double, String,
       case "UUID",
           "boolean",
           "int",
@@ -226,45 +240,54 @@ public abstract class Processor<T> {
           "String",
           "DayOfWeek",
           "Season",
-          "ChargingPointType",
-          "EvcsLocationType" -> resultStringBuilder.append(methodReturnObject.toString());
-      case "Quantity", "ComparableQuantity" -> resultStringBuilder.append(
-          handleQuantity((Quantity<?>) methodReturnObject, fieldName));
+          "ChargingPointType" ->
+          resultStringBuilder.append(methodReturnObject.toString());
+      case "Quantity", "ComparableQuantity" ->
+          resultStringBuilder.append(handleQuantity((Quantity<?>) methodReturnObject, fieldName));
       case "Optional" ->
-      // only quantity optionals are expected here!
-      // if optional and present, unpack value and call this method again, if not present return
-      // an empty string as by convention null == missing value == "" when persisting data
-      resultStringBuilder.append(
-          ((Optional<?>) methodReturnObject)
-              .map(
-                  o -> {
+          // only quantity optionals are expected here!
+          // if optional and present, unpack value and call this method again, if not present return
+          // an empty string as by convention null == missing value == "" when persisting data
+          resultStringBuilder.append(
+              ((Optional<?>) methodReturnObject)
+                  .map(o -> {
                     if (o instanceof Quantity<?> quantity) {
                       return Try.of(
                           () -> handleQuantity(quantity, fieldName),
                           EntityProcessorException.class);
-                    } else if (o instanceof UniqueEntity entity) {
-                      return Try.of(entity::getUuid, EntityProcessorException.class);
-                    } else {
-                      return Failure.of(
-                          new EntityProcessorException(
-                              "Handling of "
-                                  + o.getClass().getSimpleName()
-                                  + ".class instance wrapped into Optional is currently not supported by entity processors!"));
                     }
+
+                    if (o instanceof ScreenLayerInput screenLayer) {
+                      return Try.of(
+                          () -> serializeCableToJson(screenLayer, fieldName),
+                          EntityProcessorException.class);
+                    }
+
+                    if (o instanceof UniqueEntity entity) {
+                      return Try.of(entity::getUuid, EntityProcessorException.class);
+                    }
+                    return Failure.of(
+                        new EntityProcessorException(
+                            "Handling of "
+                                + o.getClass().getSimpleName()
+                                + ".class instance wrapped into Optional is currently not supported by entity processors!"));
                   })
-              .orElse(Success.of("")) // (in case of empty optional)
-              .getOrThrow());
-      case "ZonedDateTime" -> resultStringBuilder.append(
-          processZonedDateTime((ZonedDateTime) methodReturnObject));
-      case "OperationTime" -> resultStringBuilder.append(
-          processOperationTime((OperationTime) methodReturnObject, fieldName));
-      case "VoltageLevel" -> resultStringBuilder.append(
-          processVoltageLevel((VoltageLevel) methodReturnObject, fieldName));
-      case "Point", "LineString" -> resultStringBuilder.append(
-          geoJsonWriter.write((Geometry) methodReturnObject));
-      case "LoadProfile", "BdewStandardLoadProfile", "RandomLoadProfile" -> resultStringBuilder
-          .append(((LoadProfile) methodReturnObject).getKey());
+                  .orElse(Success.of("")) // (in case of empty optional)
+                  .getOrThrow());
+      case "ZonedDateTime" ->
+          resultStringBuilder.append(processZonedDateTime((ZonedDateTime) methodReturnObject));
+      case "OperationTime" ->
+          resultStringBuilder.append(
+              processOperationTime((OperationTime) methodReturnObject, fieldName));
+      case "VoltageLevel" ->
+          resultStringBuilder.append(
+              processVoltageLevel((VoltageLevel) methodReturnObject, fieldName));
+      case "Point", "LineString", "Polygon", "Geometry" ->
+          resultStringBuilder.append(geoJsonWriter.write((Geometry) methodReturnObject));
+      case "LoadProfile", "BdewStandardLoadProfile", "RandomLoadProfile" ->
+          resultStringBuilder.append(((LoadProfile) methodReturnObject).getKey());
       case "AssetTypeInput",
+          "AcTypeInput",
           "BmTypeInput",
           "ChpTypeInput",
           "EvTypeInput",
@@ -280,11 +303,13 @@ public abstract class Processor<T> {
           "Transformer2WTypeInput",
           "Transformer3WTypeInput",
           "WecTypeInput",
-          "EmInput" -> resultStringBuilder.append(((UniqueEntity) methodReturnObject).getUuid());
-      case "OperatorInput" -> resultStringBuilder.append(
-          ((OperatorInput) methodReturnObject).getId().equalsIgnoreCase("NO_OPERATOR_ASSIGNED")
-              ? ""
-              : ((OperatorInput) methodReturnObject).getUuid());
+          "EmInput" ->
+          resultStringBuilder.append(((UniqueEntity) methodReturnObject).getUuid());
+      case "OperatorInput" ->
+          resultStringBuilder.append(
+              ((OperatorInput) methodReturnObject).getId().equalsIgnoreCase("NO_OPERATOR_ASSIGNED")
+                  ? ""
+                  : ((OperatorInput) methodReturnObject).getUuid());
       case "EvCharacteristicInput",
           "OlmCharacteristicInput",
           "WecCharacteristicInput",
@@ -292,20 +317,27 @@ public abstract class Processor<T> {
           "CosPhiP",
           "QV",
           "ReactivePowerCharacteristic",
-          "CharacteristicInput" -> resultStringBuilder.append(
-          ((CharacteristicInput<?, ?>) methodReturnObject).serialize());
-      case "InputModelType" -> resultStringBuilder.append(
-          ((CongestionResult.InputModelType) methodReturnObject).type);
-      default -> throw new EntityProcessorException(
-          "Unable to process value for attribute/field '"
-              + fieldName
-              + "' and method return type '"
-              + method.getReturnType().getSimpleName()
-              + "' for method with name '"
-              + method.getName()
-              + "' in in entity model "
-              + getRegisteredClass().getSimpleName()
-              + ".class.");
+          "CharacteristicInput" ->
+          resultStringBuilder.append(((CharacteristicInput<?, ?>) methodReturnObject).serialize());
+      case "InputModelType" ->
+          resultStringBuilder.append(((CongestionResult.InputModelType) methodReturnObject).type);
+      case "PowerProfileKey" ->
+          resultStringBuilder.append(((PowerProfileKey) methodReturnObject).serialize());
+      case "ArrayList", "List" ->
+          resultStringBuilder.append(processList(methodReturnObject, fieldName));
+      case "ConductorInput" ->
+          resultStringBuilder.append(serializeCableToJson(methodReturnObject, fieldName));
+      default ->
+          throw new EntityProcessorException(
+              "Unable to process value for attribute/field '"
+                  + fieldName
+                  + "' and method return type '"
+                  + method.returnType()
+                  + "' for method with name '"
+                  + method.name()
+                  + "' in in entity model "
+                  + getRegisteredClass().getSimpleName()
+                  + ".class.");
     }
 
     return resultStringBuilder.toString();
@@ -348,15 +380,14 @@ public abstract class Processor<T> {
     }
 
     return optQuant
-        .transformF(
-            e ->
-                new EntityProcessorException(
-                    "Unable to process quantity value for attribute '"
-                        + fieldName
-                        + "' in entity "
-                        + getRegisteredClass().getSimpleName()
-                        + ".class.",
-                    e))
+        .transformF(e ->
+            new EntityProcessorException(
+                "Unable to process quantity value for attribute '"
+                    + fieldName
+                    + "' in entity "
+                    + getRegisteredClass().getSimpleName()
+                    + ".class.",
+                e))
         .getOrThrow();
   }
 
@@ -444,4 +475,69 @@ public abstract class Processor<T> {
    * @return The unmodifiable {@link List} of eligible classes
    */
   protected abstract List<Class<? extends T>> getEligibleEntityClasses();
+
+  /**
+   * Processes a list-valued field to its String representation. A list of {@link EvcsLocationType}s
+   * is comma-joined, a list of {@link LayerInput}s (cable layers) is serialized to embedded JSON
+   * and any other list is rejected.
+   *
+   * @param methodReturnObject The value returned by the getter (expected to be a {@link List})
+   * @param fieldName Name of the foreseen field
+   * @return A String representation of the list
+   * @throws EntityProcessorException if the list is neither a list of {@link EvcsLocationType}s nor
+   *     a list of {@link LayerInput}s
+   */
+  private String processList(Object methodReturnObject, String fieldName)
+      throws EntityProcessorException {
+    return switch (methodReturnObject) {
+      case List<?> list when list.stream().allMatch(EvcsLocationType.class::isInstance) ->
+          list.stream().map(Object::toString).collect(Collectors.joining(",", "[", "]"));
+      case List<?> list -> serializeCableToJson(list, fieldName);
+      case null, default -> methodReturnObject == null ? "" : methodReturnObject.toString();
+    };
+  }
+
+  /**
+   * Serializes a cable component ({@link ScreenLayerInput}, {@link ConductorInput} or a {@link
+   * List} of {@link LayerInput}) into its embedded JSON string representation.
+   *
+   * @param cableObject cable component to serialize
+   * @param fieldName name of the field the value is assigned to
+   * @return the resulting JSON string
+   * @throws EntityProcessorException if the object is not a supported cable component or the JSON
+   *     cannot be written
+   */
+  private String serializeCableToJson(Object cableObject, String fieldName)
+      throws EntityProcessorException {
+    try {
+      if (cableObject instanceof ScreenLayerInput screenLayer) {
+        return CABLE_JSON_CODEC.writeScreenLayer(screenLayer);
+      }
+      if (cableObject instanceof ConductorInput conductor) {
+        return CABLE_JSON_CODEC.writeConductor(conductor);
+      }
+      if (cableObject instanceof List<?> list) {
+        if (list.stream().anyMatch(element -> !(element instanceof LayerInput))) {
+          throw new EntityProcessorException(
+              "Only lists of "
+                  + LayerInput.class.getSimpleName()
+                  + " are supported, but a list was provided for field: "
+                  + fieldName);
+        }
+        return CABLE_JSON_CODEC.writeLayers(list.stream().map(LayerInput.class::cast).toList());
+      }
+      throw new EntityProcessorException(
+          "Unable to serialize "
+              + cableObject.getClass().getSimpleName()
+              + " as cable JSON for field: "
+              + fieldName);
+    } catch (JacksonException e) {
+      throw new EntityProcessorException(
+          "Failed to serialize "
+              + cableObject.getClass().getSimpleName()
+              + " to JSON string for field: "
+              + fieldName,
+          e);
+    }
+  }
 }

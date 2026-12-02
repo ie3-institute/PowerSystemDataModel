@@ -5,16 +5,13 @@
 */
 package edu.ie3.datamodel.io.factory.timeseries;
 
-import edu.ie3.datamodel.models.value.WeatherValue;
-import java.util.Map;
-import javax.measure.Quantity;
-import javax.measure.Unit;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import org.locationtech.jts.geom.Point;
-import tech.units.indriya.ComparableQuantity;
 
-public class TimeBasedWeatherValueData extends TimeBasedValueData<WeatherValue> {
+public class TimeBasedWeatherValueData {
 
   private final Point coordinate;
+  private final FieldMap fieldsToAttributes;
 
   /**
    * Creates a new TimeBasedEntryData object
@@ -22,8 +19,9 @@ public class TimeBasedWeatherValueData extends TimeBasedValueData<WeatherValue> 
    * @param fieldsToAttributes attribute map: field name to value
    * @param coordinate coordinate for this WeatherValue
    */
-  public TimeBasedWeatherValueData(Map<String, String> fieldsToAttributes, Point coordinate) {
-    super(fieldsToAttributes, WeatherValue.class);
+  public TimeBasedWeatherValueData(FieldMap fieldsToAttributes, Point coordinate) {
+    // this does the magic: case-insensitive get/set calls on keys
+    this.fieldsToAttributes = fieldsToAttributes;
     this.coordinate = coordinate;
   }
 
@@ -31,24 +29,22 @@ public class TimeBasedWeatherValueData extends TimeBasedValueData<WeatherValue> 
     return coordinate;
   }
 
-  @Override
-  public <Q extends Quantity<Q>> ComparableQuantity<Q> getQuantity(String field, Unit<Q> unit) {
-    return getField(field).isEmpty() ? null : super.getQuantity(field, unit);
+  public FieldMap getFieldsToAttributes() {
+    return fieldsToAttributes;
   }
 
   @Override
   public boolean equals(Object o) {
     if (this == o) return true;
     if (o == null || getClass() != o.getClass()) return false;
-    if (!super.equals(o)) return false;
 
     TimeBasedWeatherValueData that = (TimeBasedWeatherValueData) o;
-    return coordinate.equals(that.coordinate);
+    return coordinate.equals(that.coordinate) && fieldsToAttributes.equals(that.fieldsToAttributes);
   }
 
   @Override
   public int hashCode() {
-    int result = super.hashCode();
+    int result = fieldsToAttributes.hashCode();
     result = 31 * result + (coordinate != null ? coordinate.hashCode() : 0);
     return result;
   }
@@ -57,9 +53,7 @@ public class TimeBasedWeatherValueData extends TimeBasedValueData<WeatherValue> 
   public String toString() {
     return "TimeBasedWeatherValueData{"
         + "fieldsToAttributes="
-        + getFieldsToValues()
-        + ", targetClass="
-        + getTargetClass()
+        + fieldsToAttributes
         + ", coordinate="
         + coordinate
         + '}';

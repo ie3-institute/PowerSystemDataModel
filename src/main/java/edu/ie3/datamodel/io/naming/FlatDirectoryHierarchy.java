@@ -13,25 +13,13 @@ import java.util.Optional;
 public class FlatDirectoryHierarchy implements FileHierarchy {
 
   /**
-   * Gives empty sub directory.
+   * Gives empty subdirectory.
    *
-   * @param cls Class to define the sub directory for
-   * @return An Option to the regarding sub directory as a string
+   * @param cls Class to define the subdirectory for
+   * @return An Option to the regarding subdirectory as a string
    */
   @Override
   public Optional<Path> getSubDirectory(Class<? extends Entity> cls) {
-    return Optional.empty();
-  }
-
-  /**
-   * Gives the baseDirectory, which is Empty.
-   *
-   * @return An Option to the base directory as a string
-   * @deprecated Use {@link edu.ie3.datamodel.io.connectors.CsvFileConnector} instead
-   */
-  @Deprecated(since = "3.0", forRemoval = true)
-  @Override
-  public Optional<Path> getBaseDirectory() {
     return Optional.empty();
   }
 }

@@ -8,15 +8,13 @@ package edu.ie3.datamodel.io.naming;
 import edu.ie3.datamodel.exceptions.FileException;
 import edu.ie3.datamodel.io.source.TimeSeriesMappingSource;
 import edu.ie3.datamodel.models.Entity;
-import edu.ie3.datamodel.models.input.*;
-import edu.ie3.datamodel.models.input.connector.LineInput;
-import edu.ie3.datamodel.models.input.connector.SwitchInput;
-import edu.ie3.datamodel.models.input.connector.Transformer2WInput;
-import edu.ie3.datamodel.models.input.connector.Transformer3WInput;
+import edu.ie3.datamodel.models.input.MeasurementUnitInput;
+import edu.ie3.datamodel.models.input.NodeInput;
+import edu.ie3.datamodel.models.input.OperatorInput;
+import edu.ie3.datamodel.models.input.connector.*;
 import edu.ie3.datamodel.models.input.connector.type.LineTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer2WTypeInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer3WTypeInput;
-import edu.ie3.datamodel.models.input.graphics.GraphicInput;
 import edu.ie3.datamodel.models.input.system.*;
 import edu.ie3.datamodel.models.input.system.characteristic.WecCharacteristicInput;
 import edu.ie3.datamodel.models.input.system.type.*;
@@ -173,18 +171,6 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
   }
 
   /**
-   * Gives the {@link #baseDirectory}).
-   *
-   * @return An Option to the base directory as a string
-   * @deprecated Use {@link edu.ie3.datamodel.io.connectors.CsvFileConnector} instead
-   */
-  @Deprecated(since = "3.0", forRemoval = true)
-  @Override
-  public Optional<Path> getBaseDirectory() {
-    return Optional.of(this.baseDirectory);
-  }
-
-  /**
    * Gives the correct sub directory (w.r.t. {@link #baseDirectory}) for the provided class.
    *
    * @param cls Class to define the sub directory for
@@ -195,10 +181,9 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
     /* Go through all sub directories and check, if the given class belongs to one of the classes mapped to the sub directories. */
     Optional<SubDirectories> maybeSubDirectory =
         Arrays.stream(SubDirectories.values())
-            .filter(
-                subDirectory ->
-                    subDirectory.getRelevantClasses().stream()
-                        .anyMatch(definedClass -> definedClass.isAssignableFrom(cls)))
+            .filter(subDirectory ->
+                subDirectory.getRelevantClasses().stream()
+                    .anyMatch(definedClass -> definedClass.isAssignableFrom(cls)))
             .findFirst();
 
     if (maybeSubDirectory.isEmpty()) {
@@ -218,6 +203,7 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
         Constants.INPUT_SUB_TREE.resolve("grid"),
         true,
         Stream.of(
+                CableDeploymentInput.class,
                 LineInput.class,
                 SwitchInput.class,
                 Transformer2WInput.class,
@@ -255,6 +241,7 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
         Constants.INPUT_SUB_TREE.resolve("participants"),
         true,
         Stream.of(
+                AcInput.class,
                 BmInput.class,
                 ChpInput.class,
                 EvInput.class,
@@ -270,6 +257,7 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
         Constants.RESULT_SUB_TREE.resolve("participants"),
         false,
         Stream.of(
+                AcResult.class,
                 BmResult.class,
                 ChpResult.class,
                 EvResult.class,
@@ -281,7 +269,8 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
                 StorageResult.class,
                 WecResult.class,
                 EmResult.class,
-                FlexOptionsResult.class)
+                PowerLimitFlexOptionsResult.class,
+                EnergyBoundariesFlexOptionsResult.class)
             .collect(Collectors.toSet())),
     TIME_SERIES(
         PARTICIPANTS_INPUT.relPath.resolve("time_series"),
@@ -295,11 +284,7 @@ public class DefaultDirectoryHierarchy implements FileHierarchy {
     THERMAL_RESULTS(
         Constants.RESULT_SUB_TREE.resolve("thermal"),
         false,
-        Stream.of(ThermalUnitResult.class).collect(Collectors.toSet())),
-    GRAPHICS(
-        Constants.INPUT_SUB_TREE.resolve("graphics"),
-        false,
-        Stream.of(GraphicInput.class).collect(Collectors.toSet()));
+        Stream.of(ThermalUnitResult.class).collect(Collectors.toSet()));
     private final Path relPath;
     private final boolean mandatory;
     private final Set<Class<?>> relevantClasses;

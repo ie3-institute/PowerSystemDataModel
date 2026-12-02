@@ -24,7 +24,7 @@ import edu.ie3.datamodel.models.input.thermal.CylindricalStorageInput
 import edu.ie3.datamodel.models.input.thermal.ThermalBusInput
 import edu.ie3.datamodel.models.input.thermal.ThermalStorageInput
 import edu.ie3.datamodel.models.profile.BdewStandardLoadProfile
-import edu.ie3.datamodel.models.profile.StandardLoadProfile
+import edu.ie3.datamodel.models.profile.PowerProfileKey
 import edu.ie3.util.TimeUtil
 import edu.ie3.util.quantities.interfaces.*
 import tech.units.indriya.ComparableQuantity
@@ -55,6 +55,8 @@ class SystemParticipantTestData {
   private static final ComparableQuantity<Currency> capex = Quantities.getQuantity(100d, CAPEX)
   private static final ComparableQuantity<EnergyPrice> opex = Quantities.getQuantity(50d, ENERGY_PRICE)
   static final ComparableQuantity<Dimensionless> etaConv = Quantities.getQuantity(98d, EFFICIENCY)
+  private static final ComparableQuantity<Dimensionless> etaCharging = Quantities.getQuantity(95, EFFICIENCY)
+  private static final ComparableQuantity<Dimensionless> etaDischarging = Quantities.getQuantity(92, EFFICIENCY)
 
   // EmInput
   public static final String emControlStrategy = "self_optimization"
@@ -95,6 +97,7 @@ class SystemParticipantTestData {
   static final ComparableQuantity<Angle> elevationAngle = Quantities.getQuantity(41.01871871948242d, SOLAR_ELEVATION_ANGLE)
   static double kT = 1d
   static double kG = 0.8999999761581421d
+  public static final Map<String, String> pvAdditionalInfo = ["source": "test", "note": "hello"]
   public static final PvInput pvInput = new PvInput(
   UUID.fromString("d56f15b7-8293-4b98-b5bd-58f6273ce229"),
   "test_pvInput",
@@ -109,9 +112,9 @@ class SystemParticipantTestData {
   elevationAngle,
   kG,
   kT,
-  false,
   sRated,
-  cosPhiRated
+  cosPhiRated,
+  pvAdditionalInfo
   )
 
 
@@ -140,8 +143,7 @@ class SystemParticipantTestData {
   participantNode,
   cosPhiP,
   emInput,
-  wecType,
-  false
+  wecType
   )
 
   // CHP
@@ -171,8 +173,8 @@ class SystemParticipantTestData {
   public static final ComparableQuantity<Volume> storageVolumeLvl = Quantities.getQuantity(1.039154027, VOLUME)
   public static final ComparableQuantity<Temperature> inletTemp = Quantities.getQuantity(110, TEMPERATURE)
   public static final ComparableQuantity<Temperature> returnTemp = Quantities.getQuantity(80, TEMPERATURE)
-  public static final ComparableQuantity<SpecificHeatCapacity> c = Quantities.getQuantity(
-  1, SPECIFIC_HEAT_CAPACITY)
+  public static final ComparableQuantity<VolumetricHeatCapacity> c = Quantities.getQuantity(
+  1, VOLUMETRIC_HEAT_CAPACITY)
   public static final ComparableQuantity<Power> pThermalMax = Quantities.getQuantity(
   20, ACTIVE_POWER_IN)
 
@@ -199,8 +201,7 @@ class SystemParticipantTestData {
   cosPhiFixed,
   emInput,
   chpTypeInput,
-  thermalStorage,
-  false
+  thermalStorage
   )
 
   // BM
@@ -227,14 +228,13 @@ class SystemParticipantTestData {
   emInput,
   bmTypeInput,
   false,
-  false,
   feedInTarif
   )
 
   // EV
   private static final ComparableQuantity<Energy> eStorage = Quantities.getQuantity(100, ENERGY_IN)
   private static final ComparableQuantity<SpecificEnergy> eCons = Quantities.getQuantity(5, ENERGY_PER_DISTANCE)
-  private static final ComparableQuantity<Power> sRatedDC = Quantities.getQuantity(20,ACTIVE_POWER_IN )
+  private static final ComparableQuantity<Power> sRatedDC = Quantities.getQuantity(20, ACTIVE_POWER_IN)
   public static final EvTypeInput evTypeInput = new EvTypeInput(
   typeUuid,
   "test_evTypeInput",
@@ -244,21 +244,21 @@ class SystemParticipantTestData {
   eCons,
   sRated,
   cosPhiRated,
-  sRatedDC)
+  sRatedDC,
+  etaCharging,
+  etaDischarging)
   public static final EvInput evInput = new EvInput(
   UUID.fromString("a17be20f-c7a7-471d-8ffe-015487c9d022"),
   "test_evInput",
   operator,
   operationTime,
-  participantNode,
   cosPhiFixed,
-  emInput,
   evTypeInput
   )
 
   // Load
   protected static final ComparableQuantity<Energy> eConsAnnual = Quantities.getQuantity(4000, ENERGY_IN)
-  protected static final StandardLoadProfile standardLoadProfile = BdewStandardLoadProfile.H0
+  protected static final PowerProfileKey powerProfileKey = BdewStandardLoadProfile.H0.key
   public static final LoadInput loadInput = new LoadInput(
   UUID.fromString("eaf77f7e-9001-479f-94ca-7fb657766f5f"),
   "test_loadInput",
@@ -267,7 +267,7 @@ class SystemParticipantTestData {
   participantNode,
   cosPhiFixed,
   emInput,
-  standardLoadProfile,
+  powerProfileKey,
   eConsAnnual,
   sRated,
   cosPhiRated
@@ -275,7 +275,6 @@ class SystemParticipantTestData {
 
   // Storage
   private static final ComparableQuantity<Power> pMax = Quantities.getQuantity(15, ACTIVE_POWER_IN)
-  private static final ComparableQuantity<Dimensionless> eta = Quantities.getQuantity(95, EFFICIENCY)
   private static final ComparableQuantity<DimensionlessRate> cpRate = Quantities.getQuantity(100, ACTIVE_POWER_GRADIENT)
   public static final StorageTypeInput storageTypeInput = new StorageTypeInput(
   typeUuid,
@@ -287,7 +286,8 @@ class SystemParticipantTestData {
   cosPhiRated,
   pMax,
   cpRate,
-  eta,
+  etaCharging,
+  etaDischarging
   )
   public static final StorageInput storageInput = new StorageInput(
   UUID.fromString("06b58276-8350-40fb-86c0-2414aa4a0452"),
@@ -323,6 +323,28 @@ class SystemParticipantTestData {
   hpTypeInput
   )
 
+  public static final AcTypeInput acTypeInput = new AcTypeInput(
+  typeUuid,
+  "test_acTypeInput",
+  capex,
+  opex,
+  sRated,
+  cosPhiRated,
+  pThermal
+  )
+
+  public static final AcInput acInput = new AcInput(
+  UUID.fromString("42e538e7-f29d-48ad-b376-277f24200ae0"),
+  "test_acInput",
+  operator,
+  operationTime,
+  participantNode,
+  thermalBus,
+  cosPhiFixed,
+  emInput,
+  acTypeInput
+  )
+
   // charging station
   public static final boolean v2gSupport = false
   public static final evcsInput = new EvcsInput(
@@ -336,12 +358,13 @@ class SystemParticipantTestData {
   ChargingPointTypeUtils.HouseholdSocket,
   4,
   cosPhiRated,
-  EvcsLocationType.HOME,
+  [EvcsLocationType.HOME],
   v2gSupport
   )
 
   public static SystemParticipants emptySystemParticipants =
   new SystemParticipants(
+  [] as Set,
   [] as Set,
   [] as Set,
   [] as Set,

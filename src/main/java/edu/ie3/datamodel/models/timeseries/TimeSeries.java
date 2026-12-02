@@ -5,11 +5,14 @@
 */
 package edu.ie3.datamodel.models.timeseries;
 
-import edu.ie3.datamodel.models.UniqueEntity;
+import edu.ie3.datamodel.models.Entity;
+import edu.ie3.datamodel.models.Uniqueness;
 import edu.ie3.datamodel.models.timeseries.individual.TimeBasedValue;
 import edu.ie3.datamodel.models.value.Value;
 import java.time.ZonedDateTime;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Describes a Series of {@link edu.ie3.datamodel.models.value.Value values}
@@ -19,16 +22,47 @@ import java.util.*;
  * @param <R> Type of the value, the time series will return
  */
 public abstract class TimeSeries<E extends TimeSeriesEntry<V>, V extends Value, R extends Value>
-    extends UniqueEntity {
-  private final Set<E> entries;
+    implements Entity, Uniqueness {
+  private final UUID uuid;
+  private final NavigableSet<E> entries;
 
-  protected TimeSeries(Set<E> entries) {
-    this.entries = Collections.unmodifiableSet(entries);
+  protected TimeSeries(Set<E> entries, Comparator<E> comparator, Function<E, ?> keyExtractor) {
+    this(UUID.randomUUID(), entries, comparator, keyExtractor);
   }
 
-  protected TimeSeries(UUID uuid, Set<E> entries) {
-    super(uuid);
-    this.entries = Collections.unmodifiableSet(entries);
+  protected TimeSeries(
+      UUID uuid, Collection<E> entries, Comparator<E> comparator, Function<E, ?> keyExtractor) {
+    this.uuid = uuid;
+
+    // check for duplicates
+    int uniqueKeys = entries.stream().map(keyExtractor).collect(Collectors.toSet()).size();
+
+    if (uniqueKeys != entries.size()) {
+      throw new IllegalStateException("Duplicate keys present!");
+    }
+
+    this.entries = new TreeSet<>(comparator);
+    this.entries.addAll(entries);
+  }
+
+  @Override
+  public UUID getUuid() {
+    return uuid;
+  }
+
+  /** Returns {@code true} if the time series has no entries. */
+  public boolean isEmpty() {
+    return entries.isEmpty();
+  }
+
+  /** Returns {@code true} if the time series has at least one entry. */
+  public boolean nonEmpty() {
+    return !isEmpty();
+  }
+
+  /** Returns the number of entries in the time series. */
+  public int size() {
+    return entries.size();
   }
 
   /**
@@ -38,12 +72,15 @@ public abstract class TimeSeries<E extends TimeSeriesEntry<V>, V extends Value, 
    * @return the value at the given time step as a TimeBasedValue
    */
   public Optional<TimeBasedValue<R>> getTimeBasedValue(ZonedDateTime time) {
-    R content = getValue(time).orElse(null);
+    return getValue(time).map(v -> new TimeBasedValue<>(time, v));
+  }
 
-    if (content != null) {
-      return Optional.of(new TimeBasedValue<>(time, content));
-    } else {
+  /** Returns an option for the first value of the time series. */
+  public Optional<E> first() {
+    if (entries.isEmpty()) {
       return Optional.empty();
+    } else {
+      return Optional.of(entries.first());
     }
   }
 
@@ -62,7 +99,7 @@ public abstract class TimeSeries<E extends TimeSeriesEntry<V>, V extends Value, 
    * @param time Reference in time
    * @return The next earlier known time instant
    */
-  protected abstract Optional<ZonedDateTime> getPreviousDateTime(ZonedDateTime time);
+  public abstract Optional<ZonedDateTime> getPreviousDateTime(ZonedDateTime time);
 
   /**
    * Get the next later known time instant
@@ -70,15 +107,7 @@ public abstract class TimeSeries<E extends TimeSeriesEntry<V>, V extends Value, 
    * @param time Reference in time
    * @return The next later known time instant
    */
-  protected abstract Optional<ZonedDateTime> getNextDateTime(ZonedDateTime time);
-
-  /**
-   * Get all {@link ZonedDateTime}s after the given time.
-   *
-   * @param time given time
-   * @return a list of all time keys
-   */
-  public abstract List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time);
+  public abstract Optional<ZonedDateTime> getNextDateTime(ZonedDateTime time);
 
   /**
    * Get the most recent available value before or at the given time step as a TimeBasedValue
@@ -105,8 +134,8 @@ public abstract class TimeSeries<E extends TimeSeriesEntry<V>, V extends Value, 
    *
    * @return all unique entries
    */
-  public Set<E> getEntries() {
-    return entries;
+  public NavigableSet<E> getEntries() {
+    return Collections.unmodifiableNavigableSet(entries);
   }
 
   @Override
@@ -125,6 +154,6 @@ public abstract class TimeSeries<E extends TimeSeriesEntry<V>, V extends Value, 
 
   @Override
   public String toString() {
-    return "TimeSeries{" + "uuid=" + getUuid() + ", #entries=" + entries.size() + '}';
+    return "TimeSeries{" + "#entries=" + entries.size() + '}';
   }
 }

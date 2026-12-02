@@ -10,9 +10,8 @@ import edu.ie3.datamodel.models.input.MeasurementUnitInput;
 import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.connector.*;
 import edu.ie3.datamodel.models.input.container.*;
-import edu.ie3.datamodel.models.input.graphics.LineGraphicInput;
-import edu.ie3.datamodel.models.input.graphics.NodeGraphicInput;
-import edu.ie3.datamodel.models.input.system.*;
+import edu.ie3.datamodel.models.input.system.ExtendedSystemParticipantInput;
+import edu.ie3.datamodel.models.input.system.SystemParticipantInput;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.locationtech.jts.geom.Point;
@@ -70,14 +69,13 @@ public class ContainerNodeUpdateUtil {
       JointGridContainer grid, Map<NodeInput, NodeInput> oldToNewNodes)
       throws InvalidGridException {
     UpdatedEntities updatedEntities =
-        updateEntities(
-            grid.getRawGrid(), grid.getSystemParticipants(), grid.getGraphics(), oldToNewNodes);
+        updateEntities(grid.getRawGrid(), grid.getSystemParticipants(), oldToNewNodes);
 
     return new JointGridContainer(
         grid.getGridName(),
         updatedEntities.rawGridElements(),
         updatedEntities.systemParticipants(),
-        updatedEntities.graphicElements());
+        grid.getEmUnits());
   }
 
   /**
@@ -104,15 +102,15 @@ public class ContainerNodeUpdateUtil {
       SubGridContainer grid, Map<NodeInput, NodeInput> oldToNewNodes) throws InvalidGridException {
 
     UpdatedEntities updatedEntities =
-        updateEntities(
-            grid.getRawGrid(), grid.getSystemParticipants(), grid.getGraphics(), oldToNewNodes);
+        updateEntities(grid.getRawGrid(), grid.getSystemParticipants(), oldToNewNodes);
 
     return new SubGridContainer(
         grid.getGridName(),
         grid.getSubnet(),
         updatedEntities.rawGridElements(),
         updatedEntities.systemParticipants(),
-        updatedEntities.graphicElements());
+        grid.getEmUnits(),
+        grid.getSoilData());
   }
 
   /**
@@ -120,7 +118,6 @@ public class ContainerNodeUpdateUtil {
    *
    * @param rawGridElements the {@link RawGridElements} instance of the grid to be updated
    * @param systemParticipants the {@link SystemParticipants} instance of the grid to be updated
-   * @param graphicElements the {@link GraphicElements} instance of the grid to be updated
    * @param oldToNewNodes a mapping of old nodes to their corresponding new or updated nodes
    * @return instance of {@link UpdatedEntities} with copies of the provided grid parts with updated
    *     nodes as provided
@@ -128,7 +125,6 @@ public class ContainerNodeUpdateUtil {
   private static UpdatedEntities updateEntities(
       RawGridElements rawGridElements,
       SystemParticipants systemParticipants,
-      GraphicElements graphicElements,
       Map<NodeInput, NodeInput> oldToNewNodes) {
     /* RawGridElements */
     RawGridElementsNodeUpdateResult rawGridUpdateResult =
@@ -141,61 +137,7 @@ public class ContainerNodeUpdateUtil {
     SystemParticipants updatedSystemParticipants =
         updateSystemParticipantsWithNodes(systemParticipants, updatedOldToNewNodes);
 
-    /* GraphicElements */
-    GraphicElements updateGraphicElements =
-        updateGraphicElementsWithNodes(
-            graphicElements, updatedOldToNewNodes, updatedRawGridElements.getLines());
-
-    return new UpdatedEntities(
-        updatedRawGridElements, updatedSystemParticipants, updateGraphicElements);
-  }
-
-  /**
-   * Update the provided {@link GraphicElements} with the provided oldToNew nodes mapping
-   *
-   * @param graphics the graphic elements that should be updated
-   * @param oldToNewNodes mapping of old nodes to their corresponding new or updated nodes
-   * @param lines the previously already updated lines
-   * @return copy of the provided graphic elements with updated nodes as provided
-   */
-  private static GraphicElements updateGraphicElementsWithNodes(
-      GraphicElements graphics, Map<NodeInput, NodeInput> oldToNewNodes, Set<LineInput> lines) {
-
-    Set<NodeGraphicInput> updatedNodeGraphics =
-        graphics.getNodeGraphics().stream()
-            .map(
-                nodeGraphic -> {
-                  if (oldToNewNodes.containsKey(nodeGraphic.getNode())) {
-                    NodeInput updatedNode = oldToNewNodes.get(nodeGraphic.getNode());
-                    return nodeGraphic.copy().node(updatedNode).build();
-                  } else {
-                    return nodeGraphic;
-                  }
-                })
-            .collect(Collectors.toSet());
-
-    Set<LineGraphicInput> updatedLineGraphics =
-        graphics.getLineGraphics().stream()
-            .map(
-                lineGraphic -> {
-                  Optional<LineInput> line =
-                      lines.stream()
-                          .filter(
-                              lineInput ->
-                                  lineInput.getUuid().equals(lineGraphic.getLine().getUuid()))
-                          .findFirst();
-                  return line.map(
-                          lineInput ->
-                              new LineGraphicInput(
-                                  lineGraphic.getUuid(),
-                                  lineGraphic.getGraphicLayer(),
-                                  lineGraphic.getPath(),
-                                  lineInput))
-                      .orElse(lineGraphic);
-                })
-            .collect(Collectors.toSet());
-
-    return new GraphicElements(updatedNodeGraphics, updatedLineGraphics);
+    return new UpdatedEntities(updatedRawGridElements, updatedSystemParticipants);
   }
 
   /**
@@ -210,14 +152,16 @@ public class ContainerNodeUpdateUtil {
 
     List<SystemParticipantInput> sysParts =
         systemParticipants.allEntitiesAsList().parallelStream()
-            .map(
-                sysPart -> {
-                  if (oldToNewNodes.containsKey(sysPart.getNode())) {
-                    return sysPart.copy().node(oldToNewNodes.get(sysPart.getNode())).build();
-                  } else {
-                    return sysPart;
-                  }
-                })
+            .map(sysPart -> {
+              if (sysPart instanceof ExtendedSystemParticipantInput extendedSysPart) {
+                NodeInput oldNode = extendedSysPart.getNode();
+
+                if (oldToNewNodes.containsKey(oldNode)) {
+                  return extendedSysPart.copy().node(oldToNewNodes.get(oldNode)).build();
+                }
+              }
+              return sysPart;
+            })
             .toList();
     return new SystemParticipants(sysParts);
   }
@@ -263,37 +207,35 @@ public class ContainerNodeUpdateUtil {
     /* update switches */
     Set<SwitchInput> updatedSwitches =
         rawGridElements.getSwitches().stream()
-            .map(
-                switchInput -> {
-                  NodeInput oldNodeA = switchInput.getNodeA();
-                  NodeInput oldNodeB = switchInput.getNodeB();
+            .map(switchInput -> {
+              NodeInput oldNodeA = switchInput.getNodeA();
+              NodeInput oldNodeB = switchInput.getNodeB();
 
-                  NodeInput updatedNodeA = updatedOldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
-                  NodeInput updatedNodeB = updatedOldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
-                  if (oldNodeA.equals(updatedNodeA) && oldNodeB.equals(updatedNodeB)) {
-                    return switchInput;
-                  } else {
-                    // even if only nodeA or only nodeB have changed, we just create an updated
-                    // switch model with both nodes updated
-                    return switchInput.copy().nodeA(updatedNodeA).nodeB(updatedNodeB).build();
-                  }
-                })
+              NodeInput updatedNodeA = updatedOldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
+              NodeInput updatedNodeB = updatedOldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
+              if (oldNodeA.equals(updatedNodeA) && oldNodeB.equals(updatedNodeB)) {
+                return switchInput;
+              } else {
+                // even if only nodeA or only nodeB have changed, we just create an updated
+                // switch model with both nodes updated
+                return switchInput.copy().nodeA(updatedNodeA).nodeB(updatedNodeB).build();
+              }
+            })
             .collect(Collectors.toSet());
 
     /* update measurement units */
     Set<MeasurementUnitInput> updatedMeasurementUnits =
         rawGridElements.getMeasurementUnits().stream()
-            .map(
-                measurement -> {
-                  if (updatedOldToNewNodes.containsKey(measurement.getNode())) {
-                    return measurement
-                        .copy()
-                        .node(updatedOldToNewNodes.get(measurement.getNode()))
-                        .build();
-                  } else {
-                    return measurement;
-                  }
-                })
+            .map(measurement -> {
+              if (updatedOldToNewNodes.containsKey(measurement.getNode())) {
+                return measurement
+                    .copy()
+                    .node(updatedOldToNewNodes.get(measurement.getNode()))
+                    .build();
+              } else {
+                return measurement;
+              }
+            })
             .collect(Collectors.toSet());
 
     return new RawGridElementsNodeUpdateResult(
@@ -318,29 +260,28 @@ public class ContainerNodeUpdateUtil {
   private static Set<LineInput> updateLines(
       Set<LineInput> lines, Map<NodeInput, NodeInput> updatedOldToNewNodes) {
     return lines.stream()
-        .map(
-            line -> {
-              NodeInput oldNodeA = line.getNodeA();
-              NodeInput oldNodeB = line.getNodeB();
+        .map(line -> {
+          NodeInput oldNodeA = line.getNodeA();
+          NodeInput oldNodeB = line.getNodeB();
 
-              NodeInput updatedNodeA = updatedOldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
-              NodeInput updatedNodeB = updatedOldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
+          NodeInput updatedNodeA = updatedOldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
+          NodeInput updatedNodeB = updatedOldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
 
-              if (oldNodeA.equals(updatedNodeA) && oldNodeB.equals(updatedNodeB)) {
-                return line;
-              } else {
-                // even if only nodeA or only nodeB have changed, we just create an updated
-                // line model with both nodes updated
+          if (oldNodeA.equals(updatedNodeA) && oldNodeB.equals(updatedNodeB)) {
+            return line;
+          } else {
+            // even if only nodeA or only nodeB have changed, we just create an updated
+            // line model with both nodes updated
 
-                return line.copy()
-                    .nodeA(updatedNodeA)
-                    .nodeB(updatedNodeB)
-                    .length(GridAndGeoUtils.distanceBetweenNodes(updatedNodeA, updatedNodeB))
-                    .geoPosition(
-                        GridAndGeoUtils.buildSafeLineStringBetweenNodes(updatedNodeA, updatedNodeB))
-                    .build();
-              }
-            })
+            return line.copy()
+                .nodeA(updatedNodeA)
+                .nodeB(updatedNodeB)
+                .length(GridAndGeoUtils.distanceBetweenNodes(updatedNodeA, updatedNodeB))
+                .geoPosition(
+                    GridAndGeoUtils.buildSafeLineStringBetweenNodes(updatedNodeA, updatedNodeB))
+                .build();
+          }
+        })
         .collect(Collectors.toSet());
   }
 
@@ -382,7 +323,7 @@ public class ContainerNodeUpdateUtil {
       } else {
         // multiple transformer nodes got an update -> leading geoPos is node on highest level
         NodeInput oldLeadGeoPosNodeInput =
-            sortNodesByVoltageLevel(oldAffectedTrafoNodes).iterator().next();
+            sortNodesByVoltageLevel(oldAffectedTrafoNodes).getFirst();
         Point updatedLeadGeoPos =
             oldToNewNodes
                 .getOrDefault(oldLeadGeoPosNodeInput, oldLeadGeoPosNodeInput)
@@ -394,35 +335,31 @@ public class ContainerNodeUpdateUtil {
     /* 3. update affected nodes with leadGeoPos */
     Map<NodeInput, NodeInput> updatedOldToNewNodes =
         leadGeoPos
-            .map(
-                leadGeoPosition ->
-                    oldAffectedTrafoNodes.stream()
-                        .map(
-                            oldAffectedTrafoNode ->
-                                new AbstractMap.SimpleEntry<>(
-                                    oldAffectedTrafoNode,
-                                    oldToNewNodes
-                                        .getOrDefault(oldAffectedTrafoNode, oldAffectedTrafoNode)
-                                        .copy()
-                                        .geoPosition(leadGeoPosition)
-                                        .build()))
-                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+            .map(leadGeoPosition ->
+                oldAffectedTrafoNodes.stream()
+                    .map(oldAffectedTrafoNode ->
+                        new AbstractMap.SimpleEntry<>(
+                            oldAffectedTrafoNode,
+                            oldToNewNodes
+                                .getOrDefault(oldAffectedTrafoNode, oldAffectedTrafoNode)
+                                .copy()
+                                .geoPosition(leadGeoPosition)
+                                .build()))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
             .orElse(oldToNewNodes);
 
     /* 4. update the transformers, if there is something to update */
     /* start with the 2w transformers */
     Set<Transformer2WInput> updated2wTransformers =
         leadGeoPos
-            .map(
-                leadGeoPosition ->
-                    update2wTransformers(transformer2Ws, updatedOldToNewNodes, leadGeoPosition))
+            .map(leadGeoPosition ->
+                update2wTransformers(transformer2Ws, updatedOldToNewNodes, leadGeoPosition))
             .orElse(transformer2Ws);
     /* go on with the 3w transformers */
     Set<Transformer3WInput> updated3wTransformers =
         leadGeoPos
-            .map(
-                leadGeoPosition ->
-                    update3wTransformers(transformer3Ws, updatedOldToNewNodes, leadGeoPosition))
+            .map(leadGeoPosition ->
+                update3wTransformers(transformer3Ws, updatedOldToNewNodes, leadGeoPosition))
             .orElse(transformer3Ws);
 
     // put all oldNode -> newNode in the resulting map
@@ -447,35 +384,34 @@ public class ContainerNodeUpdateUtil {
       Map<NodeInput, NodeInput> oldToNewNodes,
       Point leadGeoPosition) {
     return transformer2Ws.stream()
-        .map(
-            trafo2w -> {
-              NodeInput oldNodeA = trafo2w.getNodeA();
-              NodeInput oldNodeB = trafo2w.getNodeB();
+        .map(trafo2w -> {
+          NodeInput oldNodeA = trafo2w.getNodeA();
+          NodeInput oldNodeB = trafo2w.getNodeB();
 
-              NodeInput updatedNodeA = oldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
-              NodeInput updatedNodeB = oldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
+          NodeInput updatedNodeA = oldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
+          NodeInput updatedNodeB = oldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
 
-              // oldNodes == newNodes -> no need to update anything
-              if (oldNodeA.equals(updatedNodeA) && oldNodeB.equals(updatedNodeB)) {
-                return trafo2w;
-              } else {
-                // even if only nodeA or only nodeB have changed, we just create an
-                // updated
-                // transformer model with both nodes updated
+          // oldNodes == newNodes -> no need to update anything
+          if (oldNodeA.equals(updatedNodeA) && oldNodeB.equals(updatedNodeB)) {
+            return trafo2w;
+          } else {
+            // even if only nodeA or only nodeB have changed, we just create an
+            // updated
+            // transformer model with both nodes updated
 
-                // geoPosition is always set to the lead geoPosition for all nodes
-                NodeInput updatedNodeALeadGeoPos =
-                    updatedNodeA.copy().geoPosition(leadGeoPosition).build();
-                NodeInput updatedNodeBLeadGeoPos =
-                    updatedNodeB.copy().geoPosition(leadGeoPosition).build();
+            // geoPosition is always set to the lead geoPosition for all nodes
+            NodeInput updatedNodeALeadGeoPos =
+                updatedNodeA.copy().geoPosition(leadGeoPosition).build();
+            NodeInput updatedNodeBLeadGeoPos =
+                updatedNodeB.copy().geoPosition(leadGeoPosition).build();
 
-                return trafo2w
-                    .copy()
-                    .nodeA(updatedNodeALeadGeoPos)
-                    .nodeB(updatedNodeBLeadGeoPos)
-                    .build();
-              }
-            })
+            return trafo2w
+                .copy()
+                .nodeA(updatedNodeALeadGeoPos)
+                .nodeB(updatedNodeBLeadGeoPos)
+                .build();
+          }
+        })
         .collect(Collectors.toSet());
   }
 
@@ -494,42 +430,41 @@ public class ContainerNodeUpdateUtil {
       Point leadGeoPosition) {
 
     return transformer3Ws.stream()
-        .map(
-            trafo3w -> {
-              NodeInput oldNodeA = trafo3w.getNodeA();
-              NodeInput oldNodeB = trafo3w.getNodeB();
-              NodeInput oldNodeC = trafo3w.getNodeC();
+        .map(trafo3w -> {
+          NodeInput oldNodeA = trafo3w.getNodeA();
+          NodeInput oldNodeB = trafo3w.getNodeB();
+          NodeInput oldNodeC = trafo3w.getNodeC();
 
-              NodeInput updatedNodeA = oldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
-              NodeInput updatedNodeB = oldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
-              NodeInput updatedNodeC = oldToNewNodes.getOrDefault(oldNodeC, oldNodeC);
+          NodeInput updatedNodeA = oldToNewNodes.getOrDefault(oldNodeA, oldNodeA);
+          NodeInput updatedNodeB = oldToNewNodes.getOrDefault(oldNodeB, oldNodeB);
+          NodeInput updatedNodeC = oldToNewNodes.getOrDefault(oldNodeC, oldNodeC);
 
-              // oldNodes == newNodes -> no need to update anything
-              if (oldNodeA.equals(updatedNodeA)
-                  && oldNodeB.equals(updatedNodeB)
-                  && oldNodeC.equals(updatedNodeC)) {
-                return trafo3w;
-              } else {
-                // even if only nodeA or only nodeB or only nodeC have changed, we
-                // just create
-                // an updated transformer model with all three nodes updated
+          // oldNodes == newNodes -> no need to update anything
+          if (oldNodeA.equals(updatedNodeA)
+              && oldNodeB.equals(updatedNodeB)
+              && oldNodeC.equals(updatedNodeC)) {
+            return trafo3w;
+          } else {
+            // even if only nodeA or only nodeB or only nodeC have changed, we
+            // just create
+            // an updated transformer model with all three nodes updated
 
-                // geoPosition is always set to the lead geoPosition for all nodes
-                NodeInput updatedNodeALeadGeoPos =
-                    updatedNodeA.copy().geoPosition(leadGeoPosition).build();
-                NodeInput updatedNodeBLeadGeoPos =
-                    updatedNodeB.copy().geoPosition(leadGeoPosition).build();
-                NodeInput updatedNodeCLeadGeoPos =
-                    updatedNodeC.copy().geoPosition(leadGeoPosition).build();
+            // geoPosition is always set to the lead geoPosition for all nodes
+            NodeInput updatedNodeALeadGeoPos =
+                updatedNodeA.copy().geoPosition(leadGeoPosition).build();
+            NodeInput updatedNodeBLeadGeoPos =
+                updatedNodeB.copy().geoPosition(leadGeoPosition).build();
+            NodeInput updatedNodeCLeadGeoPos =
+                updatedNodeC.copy().geoPosition(leadGeoPosition).build();
 
-                return trafo3w
-                    .copy()
-                    .nodeA(updatedNodeALeadGeoPos)
-                    .nodeB(updatedNodeBLeadGeoPos)
-                    .nodeC(updatedNodeCLeadGeoPos)
-                    .build();
-              }
-            })
+            return trafo3w
+                .copy()
+                .nodeA(updatedNodeALeadGeoPos)
+                .nodeB(updatedNodeBLeadGeoPos)
+                .nodeC(updatedNodeCLeadGeoPos)
+                .build();
+          }
+        })
         .collect(Collectors.toSet());
   }
 
@@ -538,7 +473,7 @@ public class ContainerNodeUpdateUtil {
    * new nodes mapping affects at least one transformer. This is necessary because by policy, the
    * geoPosition of a transformer is determined by its nodeA. If multiple transformers are now
    * chained together e.g. nodeA - trafoAtoD - nodeD - trafoDtoG - nodeG than all transformer nodes
-   * needs to be updated if at least one of the provided nodes is affected. Otherwise inconsistency
+   * needs to be updated if at least one of the provided nodes is affected. Otherwise, inconsistency
    * would occur because transformers would end up with multiple geoPositions which is physically
    * not possible.
    *
@@ -591,11 +526,10 @@ public class ContainerNodeUpdateUtil {
 
   private static List<NodeInput> sortNodesByVoltageLevel(Set<NodeInput> nodes) {
     List<NodeInput> allNodes = new ArrayList<>(nodes);
-    allNodes.sort(
-        (o1, o2) ->
-            Double.compare(
-                o2.getVoltLvl().getNominalVoltage().getValue().doubleValue(),
-                o1.getVoltLvl().getNominalVoltage().getValue().doubleValue()));
+    allNodes.sort((o1, o2) ->
+        Double.compare(
+            o2.getVoltLvl().getNominalVoltage().getValue().doubleValue(),
+            o1.getVoltLvl().getNominalVoltage().getValue().doubleValue()));
     return allNodes;
   }
 
@@ -622,7 +556,5 @@ public class ContainerNodeUpdateUtil {
 
   /** Wrapper class for updated entities hold by an instance of {@link GridContainer} */
   private record UpdatedEntities(
-      RawGridElements rawGridElements,
-      SystemParticipants systemParticipants,
-      GraphicElements graphicElements) {}
+      RawGridElements rawGridElements, SystemParticipants systemParticipants) {}
 }

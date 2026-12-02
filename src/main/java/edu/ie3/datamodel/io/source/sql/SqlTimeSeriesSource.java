@@ -10,8 +10,10 @@ import static edu.ie3.datamodel.io.source.sql.SqlDataSource.createBaseQueryStrin
 import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.connectors.SqlConnector;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.io.factory.timeseries.TimeBasedSimpleValueFactory;
 import edu.ie3.datamodel.io.naming.DatabaseNamingStrategy;
+import edu.ie3.datamodel.io.naming.FieldNamingStrategy;
 import edu.ie3.datamodel.io.naming.timeseries.ColumnScheme;
 import edu.ie3.datamodel.io.naming.timeseries.IndividualTimeSeriesMetaInformation;
 import edu.ie3.datamodel.io.source.TimeSeriesSource;
@@ -22,15 +24,11 @@ import edu.ie3.datamodel.utils.TimeSeriesUtils;
 import edu.ie3.util.interval.ClosedInterval;
 import java.sql.Timestamp;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
-  protected static final Logger log = LoggerFactory.getLogger(SqlTimeSeriesSource.class);
   private final SqlDataSource dataSource;
   private final String tableName;
 
@@ -66,8 +64,7 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
     String schemaName = sqlDataSource.schemaName;
 
-    String dbTimeColumnName =
-        sqlDataSource.getDbColumnName(factory.getTimeFieldString(), tableName);
+    String dbTimeColumnName = sqlDataSource.getDbColumnName(FieldNamingStrategy.TIME, tableName);
 
     this.queryFull = createQueryFull(schemaName, tableName);
     this.queryTimeInterval = createQueryForTimeInterval(schemaName, tableName, dbTimeColumnName);
@@ -102,7 +99,7 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
   @Override
   public void validate() throws ValidationException {
-    validate(valueClass, () -> dataSource.getSourceFields(tableName), valueFactory);
+    validate(valueClass, () -> dataSource.getSourceFields(tableName));
   }
 
   /**
@@ -112,7 +109,6 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
    * @param schemaName the database schema to use
    * @param namingStrategy the database entity naming strategy to use
    * @param metaInformation the time series meta information
-   * @param dateTimeFormatter the DateTimeFormatter of time values
    * @return a SqlTimeSeriesSource for given time series table
    * @throws SourceException if the column scheme is not supported
    */
@@ -120,8 +116,7 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
       SqlConnector connector,
       String schemaName,
       DatabaseNamingStrategy namingStrategy,
-      IndividualTimeSeriesMetaInformation metaInformation,
-      DateTimeFormatter dateTimeFormatter)
+      IndividualTimeSeriesMetaInformation metaInformation)
       throws SourceException {
     if (!TimeSeriesUtils.isSchemeAccepted(metaInformation.getColumnScheme()))
       throw new SourceException(
@@ -129,13 +124,7 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
 
     Class<? extends Value> valClass = metaInformation.getColumnScheme().getValueClass();
 
-    return create(
-        connector,
-        schemaName,
-        namingStrategy,
-        metaInformation.getUuid(),
-        valClass,
-        dateTimeFormatter);
+    return create(connector, schemaName, namingStrategy, metaInformation.getUuid(), valClass);
   }
 
   private static <T extends Value> SqlTimeSeriesSource<T> create(
@@ -143,10 +132,8 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
       String schemaName,
       DatabaseNamingStrategy namingStrategy,
       UUID timeSeriesUuid,
-      Class<T> valClass,
-      DateTimeFormatter dateTimeFormatter) {
-    TimeBasedSimpleValueFactory<T> valueFactory =
-        new TimeBasedSimpleValueFactory<>(valClass, dateTimeFormatter);
+      Class<T> valClass) {
+    TimeBasedSimpleValueFactory<T> valueFactory = new TimeBasedSimpleValueFactory<>(valClass);
     return new SqlTimeSeriesSource<>(
         connector, schemaName, namingStrategy, timeSeriesUuid, valClass, valueFactory);
   }
@@ -154,13 +141,14 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
   @Override
-  public IndividualTimeSeries<V> getTimeSeries() {
+  public IndividualTimeSeries<V> getTimeSeries() throws SourceException {
     Set<TimeBasedValue<V>> timeBasedValues = getTimeBasedValueSet(queryFull, ps -> {});
     return new IndividualTimeSeries<>(timeSeriesUuid, timeBasedValues);
   }
 
   @Override
-  public IndividualTimeSeries<V> getTimeSeries(ClosedInterval<ZonedDateTime> timeInterval) {
+  public IndividualTimeSeries<V> getTimeSeries(ClosedInterval<ZonedDateTime> timeInterval)
+      throws SourceException {
     Set<TimeBasedValue<V>> timeBasedValues =
         getTimeBasedValueSet(
             queryTimeInterval,
@@ -172,17 +160,18 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
   }
 
   @Override
-  public Optional<V> getValue(ZonedDateTime time) {
+  public Optional<V> getValue(ZonedDateTime time) throws SourceException {
     Set<TimeBasedValue<V>> timeBasedValues =
         getTimeBasedValueSet(queryTime, ps -> ps.setTimestamp(1, Timestamp.from(time.toInstant())));
     if (timeBasedValues.isEmpty()) return Optional.empty();
     if (timeBasedValues.size() > 1)
       log.warn("Retrieved more than one result value, using the first");
-    return Optional.of(timeBasedValues.stream().toList().get(0).getValue());
+    return Optional.of(timeBasedValues.stream().toList().getFirst().getValue());
   }
 
   @Override
-  public Optional<TimeBasedValue<V>> getPreviousTimeBasedValue(ZonedDateTime time) {
+  public Optional<TimeBasedValue<V>> getPreviousTimeBasedValue(ZonedDateTime time)
+      throws SourceException {
     return getTimeBasedValueSet(
             queryForValueBefore, ps -> ps.setTimestamp(1, Timestamp.from(time.toInstant())))
         .stream()
@@ -190,7 +179,7 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time) {
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time) throws SourceException {
     return dataSource
         .executeQuery(
             queryTimeKeysAfter, ps -> ps.setTimestamp(1, Timestamp.from(time.toInstant())))
@@ -199,11 +188,20 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
         .toList();
   }
 
+  @Override
+  public Optional<ZonedDateTime> getLastTimeKeyBefore(ZonedDateTime time) throws SourceException {
+    return dataSource
+        .executeQuery(
+            queryForValueBefore, ps -> ps.setTimestamp(1, Timestamp.from(time.toInstant())))
+        .map(valueFactory::extractTime)
+        .max(ZonedDateTime::compareTo);
+  }
+
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
   /** Creates a set of TimeBasedValues from database */
   private Set<TimeBasedValue<V>> getTimeBasedValueSet(
-      String query, SqlDataSource.AddParams addParams) {
+      String query, SqlDataSource.AddParams addParams) throws SourceException {
     return dataSource
         .executeQuery(query, addParams)
         .map(this::createEntity)
@@ -220,7 +218,7 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
    */
   private Optional<TimeBasedValue<V>> createEntity(Map<String, String> fieldToValues) {
     fieldToValues.remove("timeSeries");
-    return createTimeBasedValue(fieldToValues).getData();
+    return valueFactory.get(new FieldMap(fieldToValues)).getData();
   }
 
   /**
@@ -303,12 +301,15 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
         + WHERE
         + TIME_SERIES
         + " = '"
-        + timeSeriesUuid.toString()
+        + timeSeriesUuid
         + "' AND "
         + timeColumnName
-        + " < ?"
-        + "ORDER BY time DESC LIMIT 1;";
+        + " < ? "
+        + "ORDER BY "
+        + timeColumnName
+        + " DESC LIMIT 1;";
   }
+
   /**
    * Creates a base query to retrieve all time keys before a given time for given time series with
    * the following pattern: <br>
@@ -327,6 +328,6 @@ public class SqlTimeSeriesSource<V extends Value> extends TimeSeriesSource<V> {
         + timeSeriesUuid.toString()
         + "' AND "
         + timeColumnName
-        + "=?;";
+        + " = ?;";
   }
 }

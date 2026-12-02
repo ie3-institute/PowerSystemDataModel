@@ -5,12 +5,9 @@
 */
 package edu.ie3.datamodel.io.source;
 
-import edu.ie3.datamodel.exceptions.FailedValidationException;
 import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.SystemParticipantsException;
 import edu.ie3.datamodel.exceptions.ValidationException;
-import edu.ie3.datamodel.io.factory.EntityData;
-import edu.ie3.datamodel.io.factory.input.NodeAssetInputEntityData;
 import edu.ie3.datamodel.io.factory.input.participant.*;
 import edu.ie3.datamodel.models.input.EmInput;
 import edu.ie3.datamodel.models.input.NodeInput;
@@ -25,8 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiFunction;
-import java.util.stream.Stream;
 
 /**
  * Implementation that provides the capability to build entities of type {@link
@@ -34,41 +29,11 @@ import java.util.stream.Stream;
  */
 public class SystemParticipantSource extends AssetEntitySource {
 
-  private static final String THERMAL_STORAGE = "thermalstorage";
-  private static final String THERMAL_BUS = "thermalbus";
-
   // general fields
   private final TypeSource typeSource;
   private final RawGridSource rawGridSource;
   private final ThermalSource thermalSource;
   private final EnergyManagementSource energyManagementSource;
-
-  // factories
-  private final BmInputFactory bmInputFactory;
-  private final ChpInputFactory chpInputFactory;
-  private final EvInputFactory evInputFactory;
-  private final FixedFeedInInputFactory fixedFeedInInputFactory;
-  private final HpInputFactory hpInputFactory;
-  private final LoadInputFactory loadInputFactory;
-  private final PvInputFactory pvInputFactory;
-  private final StorageInputFactory storageInputFactory;
-  private final WecInputFactory wecInputFactory;
-  private final EvcsInputFactory evcsInputFactory;
-
-  // enriching function
-  protected static final TriEnrichFunction<
-          EntityData, OperatorInput, NodeInput, EmInput, SystemParticipantEntityData>
-      participantEnricher =
-          (data, operators, nodes, emUnits) ->
-              assetEnricher
-                  .andThen(enrich(NODE, nodes, NodeAssetInputEntityData::new))
-                  .andThen(
-                      enrichWithDefault(
-                          SystemParticipantInputEntityFactory.CONTROLLING_EM,
-                          emUnits,
-                          null,
-                          SystemParticipantEntityData::new))
-                  .apply(data, operators);
 
   public SystemParticipantSource(
       TypeSource typeSource,
@@ -82,37 +47,23 @@ public class SystemParticipantSource extends AssetEntitySource {
     this.rawGridSource = rawGridSource;
     this.thermalSource = thermalSource;
     this.energyManagementSource = energyManagementSource;
-
-    // init factories
-    this.bmInputFactory = new BmInputFactory();
-    this.chpInputFactory = new ChpInputFactory();
-    this.evInputFactory = new EvInputFactory();
-    this.fixedFeedInInputFactory = new FixedFeedInInputFactory();
-    this.hpInputFactory = new HpInputFactory();
-    this.loadInputFactory = new LoadInputFactory();
-    this.pvInputFactory = new PvInputFactory();
-    this.storageInputFactory = new StorageInputFactory();
-    this.wecInputFactory = new WecInputFactory();
-    this.evcsInputFactory = new EvcsInputFactory();
   }
 
   @Override
   public void validate() throws ValidationException {
-    Try.scanStream(
-            Stream.of(
-                validate(BmInput.class, dataSource, bmInputFactory),
-                validate(ChpInput.class, dataSource, chpInputFactory),
-                validate(EvInput.class, dataSource, evInputFactory),
-                validate(FixedFeedInInput.class, dataSource, fixedFeedInInputFactory),
-                validate(HpInput.class, dataSource, hpInputFactory),
-                validate(LoadInput.class, dataSource, loadInputFactory),
-                validate(PvInput.class, dataSource, pvInputFactory),
-                validate(StorageInput.class, dataSource, storageInputFactory),
-                validate(WecInput.class, dataSource, wecInputFactory),
-                validate(EvcsInput.class, dataSource, evcsInputFactory)),
-            "Validation")
-        .transformF(FailedValidationException::new)
-        .getOrThrow();
+    validate(
+        dataSource,
+        AcInput.class,
+        BmInput.class,
+        ChpInput.class,
+        EvInput.class,
+        FixedFeedInInput.class,
+        HpInput.class,
+        LoadInput.class,
+        PvInput.class,
+        StorageInput.class,
+        WecInput.class,
+        EvcsInput.class);
   }
 
   /**
@@ -176,6 +127,7 @@ public class SystemParticipantSource extends AssetEntitySource {
     Map<UUID, ChpTypeInput> chpTypes = typeSource.getChpTypes();
     Map<UUID, EvTypeInput> evTypes = typeSource.getEvTypes();
     Map<UUID, HpTypeInput> hpTypes = typeSource.getHpTypes();
+    Map<UUID, AcTypeInput> acTypes = typeSource.getAcTypes();
     Map<UUID, StorageTypeInput> storageTypes = typeSource.getStorageTypes();
     Map<UUID, WecTypeInput> wecTypes = typeSource.getWecTypes();
     Map<UUID, EmInput> emUnits = energyManagementSource.getEmUnits();
@@ -198,7 +150,7 @@ public class SystemParticipantSource extends AssetEntitySource {
     Try<Set<WecInput>, SourceException> wecInputs =
         Try.of(() -> getWecPlants(operators, nodes, emUnits, wecTypes), SourceException.class);
     Try<Set<EvInput>, SourceException> evs =
-        Try.of(() -> getEvs(operators, nodes, emUnits, evTypes), SourceException.class);
+        Try.of(() -> getEvs(operators, evTypes), SourceException.class);
     Try<Set<EvcsInput>, SourceException> evcs =
         Try.of(() -> getEvcs(operators, nodes, emUnits), SourceException.class);
     Try<Set<ChpInput>, SourceException> chpInputs =
@@ -209,24 +161,30 @@ public class SystemParticipantSource extends AssetEntitySource {
         Try.of(
             () -> getHeatPumps(operators, nodes, emUnits, hpTypes, thermalBuses),
             SourceException.class);
+    Try<Set<AcInput>, SourceException> acInputs =
+        Try.of(
+            () -> getAirConditions(operators, nodes, emUnits, acTypes, thermalBuses),
+            SourceException.class);
 
     List<SourceException> exceptions =
         Try.getExceptions(
-            List.of(
-                fixedFeedInInputs,
-                pvInputs,
-                loads,
-                bmInputs,
-                storages,
-                wecInputs,
-                evs,
-                evcs,
-                chpInputs,
-                hpInputs));
+            fixedFeedInInputs,
+            pvInputs,
+            loads,
+            bmInputs,
+            storages,
+            wecInputs,
+            evs,
+            evcs,
+            chpInputs,
+            hpInputs,
+            acInputs);
 
     if (!exceptions.isEmpty()) {
       throw new SystemParticipantsException(
-          exceptions.size() + " error(s) occurred while initializing system participants. ",
+          "Exception(s) occurred in "
+              + exceptions.size()
+              + " input file(s) while initializing system participants.",
           exceptions);
     } else {
       // if everything is fine, return a system participants container
@@ -239,6 +197,7 @@ public class SystemParticipantSource extends AssetEntitySource {
           evs.getOrThrow(),
           fixedFeedInInputs.getOrThrow(),
           hpInputs.getOrThrow(),
+          acInputs.getOrThrow(),
           loads.getOrThrow(),
           pvInputs.getOrThrow(),
           storages.getOrThrow(),
@@ -287,8 +246,7 @@ public class SystemParticipantSource extends AssetEntitySource {
     return getEntities(
             FixedFeedInInput.class,
             dataSource,
-            fixedFeedInInputFactory,
-            data -> participantEnricher.apply(data, operators, nodes, emUnits))
+            new FixedFeedInInputFactory(operators, nodes, emUnits))
         .collect(toSet());
   }
 
@@ -329,11 +287,7 @@ public class SystemParticipantSource extends AssetEntitySource {
   public Set<PvInput> getPvPlants(
       Map<UUID, OperatorInput> operators, Map<UUID, NodeInput> nodes, Map<UUID, EmInput> emUnits)
       throws SourceException {
-    return getEntities(
-            PvInput.class,
-            dataSource,
-            pvInputFactory,
-            data -> participantEnricher.apply(data, operators, nodes, emUnits))
+    return getEntities(PvInput.class, dataSource, new PvInputFactory(operators, nodes, emUnits))
         .collect(toSet());
   }
 
@@ -374,11 +328,7 @@ public class SystemParticipantSource extends AssetEntitySource {
   public Set<LoadInput> getLoads(
       Map<UUID, OperatorInput> operators, Map<UUID, NodeInput> nodes, Map<UUID, EmInput> emUnits)
       throws SourceException {
-    return getEntities(
-            LoadInput.class,
-            dataSource,
-            loadInputFactory,
-            data -> participantEnricher.apply(data, operators, nodes, emUnits))
+    return getEntities(LoadInput.class, dataSource, new LoadInputFactory(operators, nodes, emUnits))
         .collect(toSet());
   }
 
@@ -419,11 +369,7 @@ public class SystemParticipantSource extends AssetEntitySource {
   public Set<EvcsInput> getEvcs(
       Map<UUID, OperatorInput> operators, Map<UUID, NodeInput> nodes, Map<UUID, EmInput> emUnits)
       throws SourceException {
-    return getEntities(
-            EvcsInput.class,
-            dataSource,
-            evcsInputFactory,
-            data -> participantEnricher.apply(data, operators, nodes, emUnits))
+    return getEntities(EvcsInput.class, dataSource, new EvcsInputFactory(operators, nodes, emUnits))
         .collect(toSet());
   }
 
@@ -470,13 +416,7 @@ public class SystemParticipantSource extends AssetEntitySource {
       Map<UUID, BmTypeInput> types)
       throws SourceException {
     return getEntities(
-            BmInput.class,
-            dataSource,
-            bmInputFactory,
-            data ->
-                participantEnricher
-                    .andThen(enrichTypes(types))
-                    .apply(data, operators, nodes, emUnits))
+            BmInput.class, dataSource, new BmInputFactory(operators, nodes, emUnits, types))
         .collect(toSet());
   }
 
@@ -527,11 +467,7 @@ public class SystemParticipantSource extends AssetEntitySource {
     return getEntities(
             StorageInput.class,
             dataSource,
-            storageInputFactory,
-            data ->
-                participantEnricher
-                    .andThen(enrichTypes(types))
-                    .apply(data, operators, nodes, emUnits))
+            new StorageInputFactory(operators, nodes, emUnits, types))
         .collect(toSet());
   }
 
@@ -578,13 +514,7 @@ public class SystemParticipantSource extends AssetEntitySource {
       Map<UUID, WecTypeInput> types)
       throws SourceException {
     return getEntities(
-            WecInput.class,
-            dataSource,
-            wecInputFactory,
-            data ->
-                participantEnricher
-                    .andThen(enrichTypes(types))
-                    .apply(data, operators, nodes, emUnits))
+            WecInput.class, dataSource, new WecInputFactory(operators, nodes, emUnits, types))
         .collect(toSet());
   }
 
@@ -599,8 +529,7 @@ public class SystemParticipantSource extends AssetEntitySource {
    */
   public Set<EvInput> getEvs() throws SourceException {
     Map<UUID, OperatorInput> operators = typeSource.getOperators();
-    Map<UUID, EmInput> emUnits = energyManagementSource.getEmUnits(operators);
-    return getEvs(operators, rawGridSource.getNodes(operators), emUnits, typeSource.getEvTypes());
+    return getEvs(operators, typeSource.getEvTypes());
   }
 
   /**
@@ -610,33 +539,20 @@ public class SystemParticipantSource extends AssetEntitySource {
    * on the uuid of {@link EvInput}.
    *
    * <p>In contrast to {@link #getEvs()} this method provides the ability to pass in an already
-   * existing set of {@link NodeInput}, {@link EvTypeInput} and {@link OperatorInput} entities, the
-   * {@link EvInput} instances depend on. Doing so, already loaded nodes can be recycled to improve
-   * performance and prevent unnecessary loading operations.
+   * existing set of {@link EvTypeInput} and {@link OperatorInput} entities, the {@link EvInput}
+   * instances depend on. Doing so, already loaded nodes can be recycled to improve performance and
+   * prevent unnecessary loading operations.
    *
    * <p>If something fails during the creation process a {@link SourceException} is thrown, else a
    * set with all entities that has been able to be build is returned.
    *
    * @param operators a map of UUID to object- and uuid-unique {@link OperatorInput} entities
-   * @param nodes a map of UUID to object- and uuid-unique {@link NodeInput} entities
-   * @param emUnits a map of UUID to object- and uuid-unique {@link EmInput} entities
    * @param types a map of UUID to object- and uuid-unique {@link EvTypeInput} entities
    * @return a set of object- and uuid-unique {@link EvInput} entities
    */
-  public Set<EvInput> getEvs(
-      Map<UUID, OperatorInput> operators,
-      Map<UUID, NodeInput> nodes,
-      Map<UUID, EmInput> emUnits,
-      Map<UUID, EvTypeInput> types)
+  public Set<EvInput> getEvs(Map<UUID, OperatorInput> operators, Map<UUID, EvTypeInput> types)
       throws SourceException {
-    return getEntities(
-            EvInput.class,
-            dataSource,
-            evInputFactory,
-            data ->
-                participantEnricher
-                    .andThen(enrichTypes(types))
-                    .apply(data, operators, nodes, emUnits))
+    return getEntities(EvInput.class, dataSource, new EvInputFactory(operators, types))
         .collect(toSet());
   }
 
@@ -680,21 +596,11 @@ public class SystemParticipantSource extends AssetEntitySource {
       Map<UUID, ThermalBusInput> thermalBuses,
       Map<UUID, ThermalStorageInput> thermalStorages)
       throws SourceException {
-
-    WrappedFunction<EntityData, ChpInputEntityData> builder =
-        data ->
-            participantEnricher
-                .andThen(enrichTypes(types))
-                .andThen(
-                    biEnrich(
-                        THERMAL_BUS,
-                        thermalBuses,
-                        THERMAL_STORAGE,
-                        thermalStorages,
-                        ChpInputEntityData::new))
-                .apply(data, operators, nodes, emUnits);
-
-    return getEntities(ChpInput.class, dataSource, chpInputFactory, builder).collect(toSet());
+    return getEntities(
+            ChpInput.class,
+            dataSource,
+            new ChpInputFactory(operators, nodes, emUnits, types, thermalBuses, thermalStorages))
+        .collect(toSet());
   }
 
   public Set<HpInput> getHeatPumps() throws SourceException {
@@ -732,29 +638,41 @@ public class SystemParticipantSource extends AssetEntitySource {
       Map<UUID, HpTypeInput> types,
       Map<UUID, ThermalBusInput> thermalBuses)
       throws SourceException {
-
-    WrappedFunction<EntityData, HpInputEntityData> builder =
-        data ->
-            participantEnricher
-                .andThen(enrichTypes(types))
-                .andThen(enrich(THERMAL_BUS, thermalBuses, HpInputEntityData::new))
-                .apply(data, operators, nodes, emUnits);
-    return getEntities(HpInput.class, dataSource, hpInputFactory, builder).collect(toSet());
+    return getEntities(
+            HpInput.class,
+            dataSource,
+            new HpInputFactory(operators, nodes, emUnits, types, thermalBuses))
+        .collect(toSet());
   }
 
-  // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
   /**
-   * Builds a function for enriching {@link SystemParticipantEntityData} with types.
+   * If one of the sets of {@link NodeInput}, {@link ThermalBusInput} or {@link AcTypeInput}
+   * entities is not exhaustive for all available {@link AcInput} entities (e.g. a {@link NodeInput}
+   * or {@link AcTypeInput} entity is missing) or if an error during the building process occurs a
+   * {@link SourceException} is thrown, else all entities that are able to be built will be
+   * returned.
    *
-   * @param types all known types
-   * @return a typed entity data
-   * @param <T> type of types
+   * <p>If the set with {@link OperatorInput} is not exhaustive, the corresponding operator is set
+   * to {@link OperatorInput#NO_OPERATOR_ASSIGNED}
+   *
+   * @param operators a map of UUID to object- and uuid-unique {@link OperatorInput} entities
+   * @param nodes a map of UUID to object- and uuid-unique {@link NodeInput} entities
+   * @param emUnits a map of UUID to object- and uuid-unique {@link EmInput} entities
+   * @param types a map of UUID to object- and uuid-unique {@link AcTypeInput} entities
+   * @param thermalBuses a map of UUID to object- and uuid-unique {@link ThermalBusInput} entities
+   * @return a set of object- and uuid-unique {@link AcInput} entities
    */
-  private static <T extends SystemParticipantTypeInput, D extends SystemParticipantEntityData>
-      WrappedFunction<D, SystemParticipantTypedEntityData<T>> enrichTypes(Map<UUID, T> types) {
-    BiFunction<D, T, SystemParticipantTypedEntityData<T>> typeEnricher =
-        SystemParticipantTypedEntityData::new;
-    return entityData -> enrich(TYPE, types, typeEnricher).apply(entityData);
+  public Set<AcInput> getAirConditions(
+      Map<UUID, OperatorInput> operators,
+      Map<UUID, NodeInput> nodes,
+      Map<UUID, EmInput> emUnits,
+      Map<UUID, AcTypeInput> types,
+      Map<UUID, ThermalBusInput> thermalBuses)
+      throws SourceException {
+    return getEntities(
+            AcInput.class,
+            dataSource,
+            new AcInputFactory(operators, nodes, emUnits, types, thermalBuses))
+        .collect(toSet());
   }
 }

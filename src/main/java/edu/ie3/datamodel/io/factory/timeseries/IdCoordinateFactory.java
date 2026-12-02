@@ -6,7 +6,7 @@
 package edu.ie3.datamodel.io.factory.timeseries;
 
 import edu.ie3.datamodel.io.factory.Factory;
-import edu.ie3.datamodel.io.factory.SimpleFactoryData;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.input.IdCoordinateInput;
 
 /**
@@ -14,17 +14,23 @@ import edu.ie3.datamodel.models.input.IdCoordinateInput;
  * coordinate identifier to actual coordinate
  */
 public abstract class IdCoordinateFactory
-    extends Factory<IdCoordinateInput, SimpleFactoryData, IdCoordinateInput> {
-  protected IdCoordinateFactory() {
-    super(IdCoordinateInput.class);
+    extends Factory<IdCoordinateInput, FieldMap, IdCoordinateInput> {
+  protected IdCoordinateFactory(Class<? extends IdCoordinateInput> clazz) {
+    super(clazz, IdCoordinateInput.class);
   }
 
-  /** @return the field id for the coordinate id */
+  /**
+   * @return the field id for the coordinate id
+   */
   public abstract String getIdField();
 
-  /** @return the field id for the coordinate latitude */
+  /**
+   * @return the field id for the coordinate latitude
+   */
   public abstract String getLatField();
 
-  /** @return the field id for the coordinate longitude */
+  /**
+   * @return the field id for the coordinate longitude
+   */
   public abstract String getLonField();
 }
