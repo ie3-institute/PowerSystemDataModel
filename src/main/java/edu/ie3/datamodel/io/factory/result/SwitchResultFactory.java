@@ -5,43 +5,20 @@
 */
 package edu.ie3.datamodel.io.factory.result;
 
-import edu.ie3.datamodel.io.factory.EntityData;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.result.connector.SwitchResult;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.UUID;
 
-public class SwitchResultFactory extends ResultEntityFactory<SwitchResult> {
-
-  private static final String CLOSED = "closed";
+public class SwitchResultFactory extends ResultEntityFactory<SwitchResult, SwitchResult> {
 
   public SwitchResultFactory() {
     super(SwitchResult.class);
   }
 
-  /**
-   * Create a new factory to build {@link SwitchResult}s and utilize the given date time formatter
-   * pattern to parse date time strings
-   *
-   * @param dateTimeFormatter Pattern to parse date time strings
-   */
-  public SwitchResultFactory(DateTimeFormatter dateTimeFormatter) {
-    super(dateTimeFormatter, SwitchResult.class);
-  }
-
   @Override
-  protected List<Set<String>> getFields(Class<?> entityClass) {
-    Set<String> minConstructorParams = newSet(TIME, INPUT_MODEL, CLOSED);
-    return List.of(minConstructorParams);
-  }
-
-  @Override
-  protected SwitchResult buildModel(EntityData data) {
-    ZonedDateTime time = timeUtil.toZonedDateTime(data.getField(TIME));
-    UUID inputModel = data.getUUID(INPUT_MODEL);
-
-    final boolean closed = data.getBoolean(CLOSED);
-
+  protected SwitchResult buildModel(FieldMap data, ZonedDateTime time, UUID inputModel) {
+    boolean closed = data.getBoolean(CLOSED);
     return new SwitchResult(time, inputModel, closed);
   }
 }

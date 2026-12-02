@@ -5,26 +5,29 @@
 */
 package edu.ie3.datamodel.utils.validation;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.*;
+
 import edu.ie3.datamodel.exceptions.InvalidEntityException;
 import edu.ie3.datamodel.exceptions.InvalidGridException;
 import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.connector.*;
-import edu.ie3.datamodel.models.input.connector.type.LineTypeInput;
-import edu.ie3.datamodel.models.input.connector.type.Transformer2WTypeInput;
-import edu.ie3.datamodel.models.input.connector.type.Transformer3WTypeInput;
+import edu.ie3.datamodel.models.input.connector.type.*;
 import edu.ie3.datamodel.models.input.container.SubGridContainer;
 import edu.ie3.datamodel.utils.Try;
 import edu.ie3.util.geo.GeoUtils;
 import edu.ie3.util.quantities.QuantityUtil;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
-import javax.measure.Quantity;
+import javax.measure.quantity.Area;
+import javax.measure.quantity.Length;
 import org.jgrapht.Graph;
 import org.jgrapht.alg.connectivity.ConnectivityInspector;
 import org.jgrapht.graph.DefaultEdge;
 import org.jgrapht.graph.SimpleGraph;
+import tech.units.indriya.ComparableQuantity;
 import tech.units.indriya.quantity.Quantities;
 import tech.units.indriya.unit.Units;
 
@@ -110,7 +113,7 @@ public class ConnectorValidationUtils extends ValidationUtils {
             InvalidEntityException.class,
             () -> connectsNodesInDifferentSubnets(line, false),
             () -> connectsNodesWithDifferentVoltageLevels(line, false),
-            () -> detectZeroOrNegativeQuantities(new Quantity<?>[] {line.getLength()}, line)));
+            () -> detectZeroOrNegativeQuantities(quantities(LENGTH, line.getLength()), line)));
 
     /* these two won't throw exceptions and will only log */
     coordinatesOfLineEqualCoordinatesOfNodes(line);
@@ -143,17 +146,389 @@ public class ConnectorValidationUtils extends ValidationUtils {
       return List.of(isNull);
     }
 
+    List<Try<Void, InvalidEntityException>> exceptions =
+        new ArrayList<>(
+            Try.ofVoid(
+                InvalidEntityException.class,
+                () ->
+                    detectNegativeQuantities(
+                        quantities(B, lineType.getB(), G, lineType.getG()), lineType),
+                () ->
+                    detectZeroOrNegativeQuantities(
+                        quantities(
+                            V_RATED,
+                            lineType.getvRated(),
+                            I_MAX,
+                            lineType.getiMax(),
+                            R,
+                            lineType.getR()),
+                        lineType)));
+
+    // Also validate cable type if present
+    lineType.getCableType().ifPresent(ct -> exceptions.addAll(checkCableType(ct)));
+
+    return exceptions;
+  }
+
+  /**
+   * Validates a cable type if:
+   *
+   * <ul>
+   *   <li>it is not null
+   *   <li>its id is not empty
+   *   <li>it has at least one core
+   *   <li>its limit temperature is greater than or equal to 0
+   *   <li>its frequency is greater than 0
+   *   <li>its electrical capacitance is greater than or equal to 0
+   *   <li>its coefficients are greater than or equal to 0
+   *   <li>has a valid conductor input
+   * </ul>
+   *
+   * @param cableType Cable type to validate
+   * @return a list of try objects either containing an {@link InvalidEntityException} or an empty
+   *     Success
+   */
+  protected static List<Try<Void, InvalidEntityException>> checkCableType(
+      CableTypeInput cableType) {
+    Try<Void, InvalidEntityException> isNull = checkNonNull(cableType, "a cable type");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
+    List<Try<Void, InvalidEntityException>> exceptions =
+        new ArrayList<>(
+            Try.ofVoid(
+                InvalidEntityException.class,
+                () -> checkCableTypeId(cableType),
+                () -> checkCoreNumber(cableType),
+                () ->
+                    detectNegativeQuantities(
+                        quantities(
+                            LIMIT_TEMPERATURE,
+                            cableType.getLimitTemperature(),
+                            ELECTRICAL_CAPACITANCE,
+                            cableType.getElectricalCapacitance()),
+                        cableType),
+                () ->
+                    detectZeroOrNegativeQuantities(
+                        quantities(FREQUENCY, cableType.getFrequency()), cableType),
+                () -> checkCableCoefficients(cableType)));
+
+    exceptions.addAll(checkConductor(cableType.getConductor(), cableType));
+    exceptions.addAll(checkLayers(cableType.getIsolation(), cableType));
+    exceptions.addAll(checkLayers(cableType.getFiller(), cableType));
+    exceptions.addAll(checkLayers(cableType.getArmor(), cableType));
+    exceptions.addAll(checkLayers(cableType.getJack(), cableType));
+    cableType
+        .getScreen()
+        .ifPresent(screen -> exceptions.addAll(checkScreenLayer(screen, cableType)));
+
+    return exceptions;
+  }
+
+  /**
+   * Validates a cable deployment if:
+   *
+   * <ul>
+   *   <li>it is not null
+   *   <li>its layout formation is not empty
+   *   <li>its depth is provided and less than or equal to zero (i.e. below ground level)
+   *   <li>its distance between cables is provided and greater than zero
+   *   <li>its cable bed fields form a valid optional group: either all are absent, or, when any is
+   *       present, width and height are finite and positive and a soil-type UUID is provided
+   * </ul>
+   *
+   * @param deployment Cable deployment to validate
+   * @param line Owning line input, used for context in error messages
+   * @return a list of try objects either containing an {@link InvalidEntityException} or an empty
+   *     Success
+   */
+  protected static List<Try<Void, InvalidEntityException>> checkCableDeployment(
+      CableDeploymentInput deployment, LineInput line) {
+
+    Try<Void, InvalidEntityException> isNull = checkNonNull(deployment, "a cable deployment");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
     return Try.ofVoid(
         InvalidEntityException.class,
+        () -> checkCableDeploymentLayoutFormation(deployment, line),
+        () -> checkCableDepth(deployment, line),
+        () -> {
+          if (deployment.getDistanceCables() == null) {
+            throw new InvalidEntityException(
+                "Distance between cables must be provided", deployment);
+          }
+          detectZeroOrNegativeQuantities(
+              quantities("distanceCables", deployment.getDistanceCables()), deployment);
+        },
+        () -> checkCableBed(deployment));
+  }
+
+  /**
+   * Validates the cable bed fields of a cable deployment as an optional group. If none of the bed
+   * fields is set, the group is considered valid. Otherwise, the bed width and height must be
+   * finite and positive, and a soil-type UUID must be provided.
+   *
+   * @param deployment Cable deployment to validate
+   * @throws InvalidEntityException if a defined cable bed is incomplete or has invalid dimensions
+   */
+  private static void checkCableBed(CableDeploymentInput deployment) throws InvalidEntityException {
+    boolean anySet =
+        deployment.getCableBedWidth() != null
+            || deployment.getCableBedHeight() != null
+            || deployment.getCableBedSoilType() != null;
+
+    if (!anySet) {
+      return;
+    }
+
+    checkCableBedDimension(deployment, "width", deployment.getCableBedWidth());
+    checkCableBedDimension(deployment, "height", deployment.getCableBedHeight());
+
+    if (deployment.getCableBedSoilType() == null) {
+      throw new InvalidEntityException(
+          "Cable bed soil type must be provided when a cable bed is defined", deployment);
+    }
+  }
+
+  private static void checkCableBedDimension(
+      CableDeploymentInput deployment, String dimension, ComparableQuantity<Length> value)
+      throws InvalidEntityException {
+    if (value == null) {
+      throw new InvalidEntityException(
+          "Cable bed " + dimension + " must be provided when a cable bed is defined", deployment);
+    }
+    double valueAsDouble = value.getValue().doubleValue();
+    if (!Double.isFinite(valueAsDouble) || valueAsDouble <= 0d) {
+      throw new InvalidEntityException(
+          "Cable bed " + dimension + " must be finite and positive", deployment);
+    }
+  }
+
+  private static void checkCableDepth(CableDeploymentInput deployment, LineInput line)
+      throws InvalidEntityException {
+    if (deployment.getDepthCables() == null) {
+      throw new InvalidEntityException("Cable depth must be provided", line);
+    }
+    if (deployment.getDepthCables().getValue().doubleValue() > 0d) {
+      throw new InvalidEntityException("Cable depth must be less than or equal to 0", line);
+    }
+  }
+
+  private static void checkCableDeploymentLayoutFormation(
+      CableDeploymentInput deployment, LineInput line) throws InvalidEntityException {
+    if (deployment.getLayoutFormation() == null || deployment.getLayoutFormation().isEmpty()) {
+      throw new InvalidEntityException("Layout formation cannot be empty", line);
+    }
+  }
+
+  /**
+   * Validates a cable conductor.
+   *
+   * @param conductor Conductor to validate
+   * @return validation results
+   */
+  private static List<Try<Void, InvalidEntityException>> checkConductor(
+      ConductorInput conductor, CableTypeInput cableType) {
+    Try<Void, InvalidEntityException> isNull = checkNonNull(conductor, "a conductor");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
+    return Try.ofVoid(
+        InvalidEntityException.class,
+        () -> checkConductorName(conductor, cableType),
         () ->
             detectNegativeQuantities(
-                new Quantity<?>[] {lineType.getB(), lineType.getG()}, lineType),
+                quantities(
+                    "crossSection",
+                    conductor.crossSection(),
+                    "diameter",
+                    conductor.diameter(),
+                    THERMAL_RESISTIVITY,
+                    conductor.thermalResistivity(),
+                    VOLUMETRIC_HEAT_CAPACITY,
+                    conductor.volumetricHeatCapacity()),
+                cableType),
+        () -> checkConductorArea(conductor, cableType));
+  }
+
+  private static void checkConductorName(ConductorInput conductor, CableTypeInput cableType)
+      throws InvalidEntityException {
+    if (conductor.name().isEmpty()) {
+      throw new InvalidEntityException("Conductor name must not be empty", cableType);
+    }
+  }
+
+  private static void checkConductorArea(ConductorInput conductor, CableTypeInput cableType)
+      throws InvalidEntityException {
+    var area = conductor.areaOptional();
+
+    if (area.isPresent()) {
+      detectNegativeQuantities(quantities("area", area.get()), cableType);
+    }
+  }
+
+  /**
+   * Validates all layers of a cable component.
+   *
+   * @param layers Layers to validate
+   * @param cableType Owning cable type
+   * @return validation results
+   */
+  private static List<Try<Void, InvalidEntityException>> checkLayers(
+      List<LayerInput> layers, CableTypeInput cableType) {
+    List<Try<Void, InvalidEntityException>> exceptions = new ArrayList<>();
+
+    for (LayerInput layer : layers) {
+      exceptions.addAll(checkLayer(layer, cableType));
+    }
+
+    return exceptions;
+  }
+
+  /**
+   * Validates one cable layer.
+   *
+   * @param layer Layer to validate
+   * @param cableType Owning cable type
+   * @return validation results
+   */
+  private static List<Try<Void, InvalidEntityException>> checkLayer(
+      LayerInput layer, CableTypeInput cableType) {
+    Try<Void, InvalidEntityException> isNull = checkNonNull(layer, "a cable layer");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
+    return Try.ofVoid(
+        InvalidEntityException.class,
+        () -> checkLayerName(layer, cableType),
         () ->
-            detectZeroOrNegativeQuantities(
-                new Quantity<?>[] {
-                  lineType.getvRated(), lineType.getiMax(), lineType.getX(), lineType.getR()
-                },
-                lineType));
+            detectNegativeQuantities(
+                quantities(
+                    "innerDiameter",
+                    layer.innerDiameter(),
+                    "outerDiameter",
+                    layer.outerDiameter(),
+                    THERMAL_RESISTIVITY,
+                    layer.thermalResistivity(),
+                    VOLUMETRIC_HEAT_CAPACITY,
+                    layer.volumetricHeatCapacity()),
+                cableType),
+        () -> checkLayerArea(layer, cableType),
+        () -> checkLayerDiameters(layer, cableType));
+  }
+
+  private static void checkLayerName(LayerInput layer, CableTypeInput cableType)
+      throws InvalidEntityException {
+    if (layer.name().isEmpty()) {
+      throw new InvalidEntityException("Layer name cannot be empty", cableType);
+    }
+  }
+
+  private static void checkLayerArea(LayerInput layer, CableTypeInput cableType)
+      throws InvalidEntityException {
+
+    Optional<ComparableQuantity<Area>> maybeArea = layer.area();
+    if (maybeArea.isPresent()) {
+      // pass the Quantity directly, like your original code did
+      detectNegativeQuantities(quantities("area", maybeArea.get()), cableType);
+    }
+  }
+
+  private static void checkLayerDiameters(LayerInput layer, CableTypeInput cableType)
+      throws InvalidEntityException {
+    if (layer.outerDiameter().isLessThan(layer.innerDiameter())) {
+      throw new InvalidEntityException(
+          "Outer diameter must be greater than or equal to inner diameter", cableType);
+    }
+  }
+
+  /**
+   * Validates a cable screen layer.
+   *
+   * @param screenLayer Screen layer to validate
+   * @param cableType Owning cable type
+   * @return validation results
+   */
+  private static List<Try<Void, InvalidEntityException>> checkScreenLayer(
+      ScreenLayerInput screenLayer, CableTypeInput cableType) {
+    Try<Void, InvalidEntityException> isNull = checkNonNull(screenLayer, "a cable screen layer");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
+    return Try.ofVoid(
+        InvalidEntityException.class,
+        () -> checkScreenLayerName(screenLayer, cableType),
+        () ->
+            detectNegativeQuantities(
+                quantities(
+                    "innerDiameter",
+                    screenLayer.innerDiameter(),
+                    "outerDiameter",
+                    screenLayer.outerDiameter(),
+                    THERMAL_RESISTIVITY,
+                    screenLayer.thermalResistivity(),
+                    VOLUMETRIC_HEAT_CAPACITY,
+                    screenLayer.volumetricHeatCapacity(),
+                    "wireDiameter",
+                    screenLayer.wireDiameter(),
+                    "electricalResistivity",
+                    screenLayer.electricalResistivity()),
+                cableType),
+        () -> checkScreenLayerArea(screenLayer, cableType),
+        () -> checkScreenLayerLengthOfLay(screenLayer, cableType),
+        () -> checkScreenLayerDiameters(screenLayer, cableType),
+        () -> checkScreenLayerWireNumber(screenLayer, cableType));
+  }
+
+  private static void checkScreenLayerName(ScreenLayerInput screenLayer, CableTypeInput cableType)
+      throws InvalidEntityException {
+    if (screenLayer.name().isEmpty()) {
+      throw new InvalidEntityException("Screen layer name cannot be empty", cableType);
+    }
+  }
+
+  private static void checkScreenLayerDiameters(
+      ScreenLayerInput screenLayer, CableTypeInput cableType) throws InvalidEntityException {
+    if (screenLayer.outerDiameter().isLessThan(screenLayer.innerDiameter())) {
+      throw new InvalidEntityException(
+          "Outer diameter must be greater than or equal to inner diameter", cableType);
+    }
+  }
+
+  private static void checkScreenLayerWireNumber(
+      ScreenLayerInput screenLayer, CableTypeInput cableType) throws InvalidEntityException {
+    if (screenLayer.wiresNumber() < 1) {
+      throw new InvalidEntityException("Number of wires must be >= 1", cableType);
+    }
+  }
+
+  private static void checkScreenLayerArea(ScreenLayerInput screenLayer, CableTypeInput cableType)
+      throws InvalidEntityException {
+    Optional<ComparableQuantity<Area>> area = screenLayer.area();
+
+    if (area.isPresent()) {
+      detectNegativeQuantities(quantities("area", area.get()), cableType);
+    }
+  }
+
+  private static void checkScreenLayerLengthOfLay(
+      ScreenLayerInput screenLayer, CableTypeInput cableType) throws InvalidEntityException {
+    Optional<ComparableQuantity<Length>> lengthOfLay = screenLayer.lengthOfLay();
+
+    if (lengthOfLay.isPresent()) {
+      detectNegativeQuantities(quantities("lengthOfLay", lengthOfLay.get()), cableType);
+    }
   }
 
   /**
@@ -224,22 +599,25 @@ public class ConnectorValidationUtils extends ValidationUtils {
         InvalidEntityException.class,
         () ->
             detectNegativeQuantities(
-                new Quantity<?>[] {
-                  transformer2WType.getgM(), transformer2WType.getdPhi(), transformer2WType.getrSc()
-                },
+                quantities(
+                    G_M, transformer2WType.getgM(),
+                    D_PHI, transformer2WType.getdPhi(),
+                    R_SC, transformer2WType.getrSc()),
                 transformer2WType),
         () ->
             detectZeroOrNegativeQuantities(
-                new Quantity<?>[] {
-                  transformer2WType.getsRated(),
-                  transformer2WType.getvRatedA(),
-                  transformer2WType.getvRatedB(),
-                  transformer2WType.getxSc()
-                },
+                quantities(
+                    S_RATED,
+                    transformer2WType.getsRated(),
+                    V_RATED_A,
+                    transformer2WType.getvRatedA(),
+                    V_RATED_B,
+                    transformer2WType.getvRatedB(),
+                    X_SC,
+                    transformer2WType.getxSc()),
                 transformer2WType),
         () ->
-            detectPositiveQuantities(
-                new Quantity<?>[] {transformer2WType.getbM()}, transformer2WType),
+            detectPositiveQuantities(quantities(B_M, transformer2WType.getbM()), transformer2WType),
         () -> checkVoltageMagnitudeChangePerTapPosition(transformer2WType),
         () -> checkMinimumTapPositionIsLowerThanMaximumTapPosition(transformer2WType),
         () -> checkNeutralTapPositionLiesBetweenMinAndMaxTapPosition(transformer2WType));
@@ -333,28 +711,38 @@ public class ConnectorValidationUtils extends ValidationUtils {
         InvalidEntityException.class,
         () ->
             detectNegativeQuantities(
-                new Quantity<?>[] {transformer3WType.getgM(), transformer3WType.getdPhi()},
+                quantities(G_M, transformer3WType.getgM(), D_PHI, transformer3WType.getdPhi()),
                 transformer3WType),
         () ->
             detectZeroOrNegativeQuantities(
-                new Quantity<?>[] {
-                  transformer3WType.getsRatedA(),
-                  transformer3WType.getsRatedB(),
-                  transformer3WType.getsRatedC(),
-                  transformer3WType.getvRatedA(),
-                  transformer3WType.getvRatedB(),
-                  transformer3WType.getvRatedC(),
-                  transformer3WType.getrScA(),
-                  transformer3WType.getrScB(),
-                  transformer3WType.getrScC(),
-                  transformer3WType.getxScA(),
-                  transformer3WType.getxScB(),
-                  transformer3WType.getxScC()
-                },
+                quantities(
+                    S_RATED_A,
+                    transformer3WType.getsRatedA(),
+                    S_RATED_B,
+                    transformer3WType.getsRatedB(),
+                    S_RATED_C,
+                    transformer3WType.getsRatedC(),
+                    V_RATED_A,
+                    transformer3WType.getvRatedA(),
+                    V_RATED_B,
+                    transformer3WType.getvRatedB(),
+                    V_RATED_C,
+                    transformer3WType.getvRatedC(),
+                    R_SC_A,
+                    transformer3WType.getrScA(),
+                    R_SC_B,
+                    transformer3WType.getrScB(),
+                    R_SC_C,
+                    transformer3WType.getrScC(),
+                    X_SC_A,
+                    transformer3WType.getxScA(),
+                    X_SC_B,
+                    transformer3WType.getxScB(),
+                    X_SC_C,
+                    transformer3WType.getxScC()),
                 transformer3WType),
         () ->
-            detectPositiveQuantities(
-                new Quantity<?>[] {transformer3WType.getbM()}, transformer3WType),
+            detectPositiveQuantities(quantities(B_M, transformer3WType.getbM()), transformer3WType),
         () -> checkVoltageMagnitudeChangePerTapPosition(transformer3WType),
         () -> checkMinimumTapPositionIsLowerThanMaximumTapPosition(transformer3WType),
         () -> checkNeutralTapPositionLiesBetweenMinAndMaxTapPosition(transformer3WType));
@@ -404,18 +792,16 @@ public class ConnectorValidationUtils extends ValidationUtils {
     subGridContainer
         .getRawGrid()
         .getTransformer3Ws()
-        .forEach(
-            trafor3w -> {
-              graph.addEdge(trafor3w.getNodeA().getUuid(), trafor3w.getNodeInternal().getUuid());
-              graph.addEdge(trafor3w.getNodeInternal().getUuid(), trafor3w.getNodeB().getUuid());
-              graph.addEdge(trafor3w.getNodeInternal().getUuid(), trafor3w.getNodeC().getUuid());
-            });
+        .forEach(trafor3w -> {
+          graph.addEdge(trafor3w.getNodeA().getUuid(), trafor3w.getNodeInternal().getUuid());
+          graph.addEdge(trafor3w.getNodeInternal().getUuid(), trafor3w.getNodeB().getUuid());
+          graph.addEdge(trafor3w.getNodeInternal().getUuid(), trafor3w.getNodeC().getUuid());
+        });
     subGridContainer
         .getRawGrid()
         .getSwitches()
-        .forEach(
-            switches ->
-                graph.addEdge(switches.getNodeA().getUuid(), switches.getNodeB().getUuid()));
+        .forEach(switches ->
+            graph.addEdge(switches.getNodeA().getUuid(), switches.getNodeB().getUuid()));
 
     ConnectivityInspector<UUID, DefaultEdge> inspector = new ConnectivityInspector<>(graph);
 
@@ -471,17 +857,13 @@ public class ConnectorValidationUtils extends ValidationUtils {
       ConnectorInput connectorInput, boolean shouldBeDifferent) throws InvalidEntityException {
     boolean isDifferent =
         connectorInput.getNodeA().getSubnet() != connectorInput.getNodeB().getSubnet();
-    if (shouldBeDifferent && !isDifferent) {
-      if (connectorInput.getNodeA().getSubnet() == connectorInput.getNodeB().getSubnet()) {
-        throw new InvalidEntityException(
-            connectorInput.getClass().getSimpleName() + " connects the same subnet, but shouldn't",
-            connectorInput);
-      }
-    }
-    if (!shouldBeDifferent && isDifferent) {
+    if (shouldBeDifferent != isDifferent) {
+      String detail =
+          shouldBeDifferent
+              ? "connects the same subnet, but shouldn't"
+              : "connects different subnets, but shouldn't";
       throw new InvalidEntityException(
-          connectorInput.getClass().getSimpleName() + " connects different subnets, but shouldn't",
-          connectorInput);
+          connectorInput.getClass().getSimpleName() + " " + detail, connectorInput);
     }
   }
 
@@ -513,8 +895,53 @@ public class ConnectorValidationUtils extends ValidationUtils {
     }
   }
 
+  private static void checkCableTypeId(CableTypeInput cableType) throws InvalidEntityException {
+    if (cableType.getId().isEmpty()) {
+      throw new InvalidEntityException("ID cannot be empty", cableType);
+    }
+  }
+
+  private static void checkCoreNumber(CableTypeInput cableType) throws InvalidEntityException {
+    if (cableType.getCoreNumber() < 1) {
+      throw new InvalidEntityException("Core number must be >= 1", cableType);
+    }
+  }
+
+  private static void checkCableCoefficients(CableTypeInput cableType)
+      throws InvalidEntityException {
+    List<String> malformedCoefficients = new ArrayList<>();
+
+    if (cableType.getSkinEffectCoefficient() < 0d) {
+      malformedCoefficients.add("skinEffectCoefficient=" + cableType.getSkinEffectCoefficient());
+    }
+
+    if (cableType.getProximityEffectCoefficient() < 0d) {
+      malformedCoefficients.add(
+          "proximityEffectCoefficient=" + cableType.getProximityEffectCoefficient());
+    }
+
+    if (cableType.getTanDelta() < 0d) {
+      malformedCoefficients.add("tanDelta=" + cableType.getTanDelta());
+    }
+
+    if (cableType.getCirculatingLossFactor() < 0d) {
+      malformedCoefficients.add("circulatingLossFactor=" + cableType.getCirculatingLossFactor());
+    }
+
+    if (cableType.getEddyCurrentLossFactor() < 0d) {
+      malformedCoefficients.add("eddyCurrentLossFactor=" + cableType.getEddyCurrentLossFactor());
+    }
+
+    if (!malformedCoefficients.isEmpty()) {
+      throw new InvalidEntityException(
+          "The following coefficients have to be zero or positive: "
+              + String.join(", ", malformedCoefficients),
+          cableType);
+    }
+  }
+
   /**
-   * Check if voltage level of node a is higher than voltage level of node b.
+   * Check if voltage level of node A is higher than voltage level of node B.
    *
    * @param transformer Transformer2WInput to validate
    */
@@ -530,7 +957,7 @@ public class ConnectorValidationUtils extends ValidationUtils {
   }
 
   /**
-   * Checks whether the voltage level of node a exceeds the voltage level of node b
+   * Checks whether the voltage level of node A exceeds the voltage level of node B
    *
    * @param nodeA Node a
    * @param nodeB Node b
@@ -568,9 +995,9 @@ public class ConnectorValidationUtils extends ValidationUtils {
   /**
    * Checks whether the voltage level sides are correctly assigned. (nodeA > nodeB > nodeC)
    *
-   * @param nodeA NodeInput a of the transformer
-   * @param nodeB NodeInput b of the transformer
-   * @param nodeC NodeInput c of the transformer
+   * @param nodeA NodeInput A of the transformer
+   * @param nodeB NodeInput B of the transformer
+   * @param nodeC NodeInput C of the transformer
    */
   public static void connectsNodesToCorrectVoltageSides(
       NodeInput nodeA, NodeInput nodeB, NodeInput nodeC) {

@@ -20,10 +20,12 @@ import edu.ie3.datamodel.models.result.system.*;
 import edu.ie3.datamodel.models.result.thermal.CylindricalStorageResult;
 import edu.ie3.datamodel.models.result.thermal.DomesticHotWaterStorageResult;
 import edu.ie3.datamodel.models.result.thermal.ThermalHouseResult;
+import edu.ie3.datamodel.models.result.thermal.ThermalLineSegmentResult;
 import edu.ie3.datamodel.utils.Try;
-import edu.ie3.datamodel.utils.Try.*;
+import edu.ie3.datamodel.utils.Try.Failure;
+import edu.ie3.datamodel.utils.Try.Success;
 import edu.ie3.util.exceptions.QuantityException;
-import java.util.*;
+import java.util.List;
 import javax.measure.Quantity;
 import javax.measure.quantity.Energy;
 import javax.measure.quantity.Power;
@@ -52,6 +54,7 @@ public class ResultEntityProcessor extends EntityProcessor<ResultEntity> {
           EvcsResult.class,
           EvResult.class,
           HpResult.class,
+          AcResult.class,
           Transformer2WResult.class,
           Transformer3WResult.class,
           LineResult.class,
@@ -61,8 +64,10 @@ public class ResultEntityProcessor extends EntityProcessor<ResultEntity> {
           CylindricalStorageResult.class,
           DomesticHotWaterStorageResult.class,
           EmResult.class,
-          FlexOptionsResult.class,
-          CongestionResult.class);
+          PowerLimitFlexOptionsResult.class,
+          EnergyBoundariesFlexOptionsResult.class,
+          CongestionResult.class,
+          ThermalLineSegmentResult.class);
 
   public ResultEntityProcessor(Class<? extends ResultEntity> registeredClass)
       throws EntityProcessorException {
@@ -73,26 +78,26 @@ public class ResultEntityProcessor extends EntityProcessor<ResultEntity> {
   protected Try<String, QuantityException> handleProcessorSpecificQuantity(
       Quantity<?> quantity, String fieldName) {
     return switch (fieldName) {
-      case "energy", "eConsAnnual", "eStorage":
-        yield Success.of(
-            quantityValToOptionalString(
-                quantity.asType(Energy.class).to(StandardUnits.ENERGY_RESULT)));
-      case "q":
-        yield Success.of(
-            quantityValToOptionalString(
-                quantity.asType(Power.class).to(StandardUnits.REACTIVE_POWER_RESULT)));
-      case "p", "pMax", "pOwn", "pThermal", "pRef", "pMin":
-        yield Success.of(
-            quantityValToOptionalString(
-                quantity.asType(Power.class).to(StandardUnits.ACTIVE_POWER_RESULT)));
-      default:
-        yield Failure.of(
-            new QuantityException(
-                "Cannot process quantity with value '"
-                    + quantity
-                    + "' for field with name "
-                    + fieldName
-                    + " in result entity processing!"));
+      case "energy", "eConsAnnual", "eStorage", "eState", "eMin", "eMax" ->
+          Success.of(
+              quantityValToOptionalString(
+                  quantity.asType(Energy.class).to(StandardUnits.ENERGY_RESULT)));
+      case "q" ->
+          Success.of(
+              quantityValToOptionalString(
+                  quantity.asType(Power.class).to(StandardUnits.REACTIVE_POWER_RESULT)));
+      case "p", "pMax", "pOwn", "pThermal", "pRef", "pMin" ->
+          Success.of(
+              quantityValToOptionalString(
+                  quantity.asType(Power.class).to(StandardUnits.ACTIVE_POWER_RESULT)));
+      default ->
+          Failure.of(
+              new QuantityException(
+                  "Cannot process quantity with value '"
+                      + quantity
+                      + "' for field with name "
+                      + fieldName
+                      + " in result entity processing!"));
     };
   }
 

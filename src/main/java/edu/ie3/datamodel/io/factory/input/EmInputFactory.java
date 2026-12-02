@@ -5,37 +5,29 @@
 */
 package edu.ie3.datamodel.io.factory.input;
 
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.input.EmInput;
 import edu.ie3.datamodel.models.input.OperatorInput;
-import java.util.*;
+import java.util.Map;
+import java.util.UUID;
 
-public class EmInputFactory extends AssetInputEntityFactory<EmInput, EmAssetInputEntityData> {
+public class EmInputFactory extends AssetInputEntityFactory<EmInput> {
 
-  private static final String CONTROL_STRATEGY = "controlStrategy";
+  private final Map<UUID, EmInput> emUnits;
 
-  public static final String CONTROLLING_EM = "controllingEm";
-
-  public EmInputFactory() {
-    super(EmInput.class);
-  }
-
-  @Override
-  protected String[] getAdditionalFields() {
-    return new String[] {CONTROL_STRATEGY, CONTROLLING_EM};
+  public EmInputFactory(Map<UUID, OperatorInput> operators, Map<UUID, EmInput> emUnits) {
+    super(operators, EmInput.class);
+    this.emUnits = emUnits;
   }
 
   @Override
   protected EmInput buildModel(
-      EmAssetInputEntityData data,
-      UUID uuid,
-      String id,
-      OperatorInput operator,
-      OperationTime operationTime) {
+      FieldMap data, UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
     String controlStrategy = data.getField(CONTROL_STRATEGY);
+    EmInput parentEm = data.getEntity(CONTROLLING_EM, emUnits, null);
 
-    EmInput parentEm = data.getControllingEm();
-
-    return new EmInput(uuid, id, operator, operationTime, controlStrategy, parentEm);
+    return new EmInput(
+        uuid, id, operator, operationTime, controlStrategy, parentEm, data.additionalInformation());
   }
 }

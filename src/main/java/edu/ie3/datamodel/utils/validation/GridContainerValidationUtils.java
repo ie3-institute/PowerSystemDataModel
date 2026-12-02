@@ -18,7 +18,7 @@ import edu.ie3.datamodel.models.input.MeasurementUnitInput;
 import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.connector.*;
 import edu.ie3.datamodel.models.input.container.*;
-import edu.ie3.datamodel.models.input.graphics.GraphicInput;
+import edu.ie3.datamodel.models.input.system.ExtendedSystemParticipantInput;
 import edu.ie3.datamodel.models.input.system.SystemParticipantInput;
 import edu.ie3.datamodel.utils.Try;
 import edu.ie3.datamodel.utils.Try.Failure;
@@ -66,17 +66,35 @@ public class GridContainerValidationUtils extends ValidationUtils {
     exceptions.addAll(
         checkSystemParticipants(
             gridContainer.getSystemParticipants(), gridContainer.getRawGrid().getNodes()));
-    exceptions.addAll(
-        checkGraphicElements(
-            gridContainer.getGraphics(),
-            gridContainer.getRawGrid().getNodes(),
-            gridContainer.getRawGrid().getLines()));
+    exceptions.addAll(checkEnergyManagementUnits(gridContainer.getEmUnits()));
+    exceptions.addAll(checkSoilData(gridContainer.getSoilData()));
 
     if (gridContainer instanceof SubGridContainer subGridContainer) {
       exceptions.add(ConnectorValidationUtils.checkConnectivity(subGridContainer));
     }
 
     return exceptions;
+  }
+
+  /**
+   * Checks the validity of the given {@link SoilData}. This covers the per-entity checks for soil
+   * types and soil layers as well as the check that soil layers sharing the same geometry neither
+   * overlap nor leave gaps within their depth ranges.
+   *
+   * @param soilData the soil data to check
+   * @return a list of try objects either containing an {@link ValidationException} or an empty
+   *     Success
+   */
+  protected static List<Try<Void, ? extends ValidationException>> checkSoilData(SoilData soilData) {
+    Try<Void, InvalidEntityException> isNull = checkNonNull(soilData, "soil data");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
+    return List.of(
+        SoilValidationUtils.validateAll(
+            new ArrayList<>(soilData.getSoilLayers()), new ArrayList<>(soilData.getSoilTypes())));
   }
 
   /**
@@ -96,65 +114,83 @@ public class GridContainerValidationUtils extends ValidationUtils {
     }
 
     /* sanity check to ensure uniqueness */
-    List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
-    exceptions.addAll(
-        Try.ofVoids(
-            DuplicateEntitiesException.class,
-            () -> checkAssetUniqueness(rawGridElements.getNodes()),
-            () -> checkAssetUniqueness(rawGridElements.getLines()),
-            () -> checkAssetUniqueness(rawGridElements.getSwitches()),
-            () -> checkAssetUniqueness(rawGridElements.getTransformer2Ws()),
-            () -> checkAssetUniqueness(rawGridElements.getTransformer3Ws()),
-            () -> checkAssetUniqueness(rawGridElements.getMeasurementUnits())));
+    List<Try<Void, ? extends ValidationException>> exceptions =
+        new ArrayList<>(
+            Try.ofVoids(
+                DuplicateEntitiesException.class,
+                () -> checkAssetUniqueness(rawGridElements.getNodes()),
+                () -> checkAssetUniqueness(rawGridElements.getLines()),
+                () -> checkAssetUniqueness(rawGridElements.getSwitches()),
+                () -> checkAssetUniqueness(rawGridElements.getTransformer2Ws()),
+                () -> checkAssetUniqueness(rawGridElements.getTransformer3Ws()),
+                () -> checkAssetUniqueness(rawGridElements.getMeasurementUnits())));
 
     /* Checking nodes */
     Set<NodeInput> nodes = rawGridElements.getNodes();
-    nodes.forEach(NodeValidationUtils::check);
+    nodes.forEach(node -> exceptions.addAll(NodeValidationUtils.check(node)));
 
     /* Checking lines */
     rawGridElements
         .getLines()
-        .forEach(
-            line -> {
-              exceptions.add(checkNodeAvailability(line, nodes));
-              exceptions.addAll(ConnectorValidationUtils.check(line));
-            });
+        .forEach(line -> {
+          exceptions.add(checkNodeAvailability(line, nodes));
+          exceptions.addAll(ConnectorValidationUtils.check(line));
+        });
 
     /* Checking two winding transformers */
     rawGridElements
         .getTransformer2Ws()
-        .forEach(
-            transformer -> {
-              exceptions.add(checkNodeAvailability(transformer, nodes));
-              exceptions.addAll(ConnectorValidationUtils.check(transformer));
-            });
+        .forEach(transformer -> {
+          exceptions.add(checkNodeAvailability(transformer, nodes));
+          exceptions.addAll(ConnectorValidationUtils.check(transformer));
+        });
 
     /* Checking three winding transformers */
     rawGridElements
         .getTransformer3Ws()
-        .forEach(
-            transformer -> {
-              exceptions.add(checkNodeAvailability(transformer, nodes));
-              exceptions.addAll(ConnectorValidationUtils.check(transformer));
-            });
+        .forEach(transformer -> {
+          exceptions.add(checkNodeAvailability(transformer, nodes));
+          exceptions.addAll(ConnectorValidationUtils.check(transformer));
+        });
 
     /* Checking switches */
     rawGridElements
         .getSwitches()
-        .forEach(
-            switcher -> {
-              exceptions.add(checkNodeAvailability(switcher, nodes));
-              exceptions.addAll(ConnectorValidationUtils.check(switcher));
-            });
+        .forEach(switcher -> {
+          exceptions.add(checkNodeAvailability(switcher, nodes));
+          exceptions.addAll(ConnectorValidationUtils.check(switcher));
+        });
 
     /* Checking measurement units */
     rawGridElements
         .getMeasurementUnits()
-        .forEach(
-            measurement -> {
-              exceptions.add(checkNodeAvailability(measurement, nodes));
-              exceptions.add(MeasurementUnitValidationUtils.check(measurement));
-            });
+        .forEach(measurement -> {
+          exceptions.add(checkNodeAvailability(measurement, nodes));
+          exceptions.add(MeasurementUnitValidationUtils.check(measurement));
+        });
+
+    /* Checking cable deployments */
+    Map<UUID, LineInput> linesByUuid =
+        rawGridElements.getLines().stream().collect(Collectors.toMap(LineInput::getUuid, l -> l));
+    rawGridElements
+        .getCableDeploymentsByLine()
+        .forEach((lineUuid, deployments) -> {
+          LineInput line = linesByUuid.get(lineUuid);
+
+          for (CableDeploymentInput deployment : deployments) {
+            if (line == null) {
+              exceptions.add(
+                  Try.ofVoid(
+                      true,
+                      () ->
+                          new InvalidEntityException(
+                              "Cable deployment references unknown line with uuid " + lineUuid,
+                              deployment)));
+            } else {
+              exceptions.addAll(ConnectorValidationUtils.checkCableDeployment(deployment, line));
+            }
+          }
+        });
 
     exceptions.addAll(checkConnectivity(rawGridElements));
 
@@ -213,25 +249,21 @@ public class GridContainerValidationUtils extends ValidationUtils {
         .forEach(node -> graph.addVertex(node.getUuid()));
     rawGridElements.getLines().stream()
         .filter(isInOperation)
-        .forEach(
-            connector ->
-                graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
+        .forEach(connector ->
+            graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
     rawGridElements.getTransformer2Ws().stream()
         .filter(isInOperation)
-        .forEach(
-            connector ->
-                graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
+        .forEach(connector ->
+            graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
     rawGridElements.getTransformer3Ws().stream()
         .filter(isInOperation)
-        .forEach(
-            connector ->
-                graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
+        .forEach(connector ->
+            graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
     rawGridElements.getSwitches().stream()
         .filter(isInOperation)
         .filter(SwitchInput::isClosed)
-        .forEach(
-            connector ->
-                graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
+        .forEach(connector ->
+            graph.addEdge(connector.getNodeA().getUuid(), connector.getNodeB().getUuid()));
 
     ConnectivityInspector<UUID, DefaultEdge> inspector = new ConnectivityInspector<>(graph);
 
@@ -257,8 +289,32 @@ public class GridContainerValidationUtils extends ValidationUtils {
   }
 
   /**
-   * Checks the validity of each and every system participant. Moreover, it checks, if the systems
-   * are connected to a node that is not in the provided set
+   * Checks the validity and uniqueness of each and every system participant without checking if
+   * they are connected to a known node.
+   *
+   * @param systemParticipants The system participants
+   * @return a list of try objects either containing an {@link ValidationException} or an empty
+   *     Success
+   */
+  protected static List<Try<Void, ? extends ValidationException>> checkSystemParticipants(
+      SystemParticipants systemParticipants) {
+    Try<Void, InvalidEntityException> isNull =
+        checkNonNull(systemParticipants, "system participants");
+
+    if (isNull.isFailure()) {
+      return List.of(isNull);
+    }
+
+    List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
+    participantsByType(systemParticipants)
+        .forEach(participants -> exceptions.addAll(checkSystemParticipants(participants)));
+
+    return exceptions;
+  }
+
+  /**
+   * Checks the validity and uniqueness of each and every system participant. Moreover, it checks,
+   * if the systems are connected to a node that is not in the provided set
    *
    * @param systemParticipants The system participants
    * @param nodes Set of already known nodes
@@ -274,96 +330,82 @@ public class GridContainerValidationUtils extends ValidationUtils {
       return List.of(isNull);
     }
 
-    /* sanity check to ensure uniqueness */
-    List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
+    List<Try<Void, ? extends ValidationException>> exceptions =
+        new ArrayList<>(checkSystemParticipants(systemParticipants));
 
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getBmPlants(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getChpPlants(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getEvcs(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getFixedFeedIns(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getHeatPumps(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getLoads(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getPvPlants(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getStorages(), nodes));
-    exceptions.addAll(checkSystemParticipants(systemParticipants.getWecPlants(), nodes));
+    participantsByType(systemParticipants).stream()
+        .flatMap(Set::stream)
+        .filter(ExtendedSystemParticipantInput.class::isInstance)
+        .forEach(participant -> exceptions.add(checkNodeAvailability(participant, nodes)));
 
     return exceptions;
   }
 
   /**
-   * Checks the validity and uniqueness of specific system participant. Moreover, it checks, if the
-   * systems are connected to a node that is not in the provided set
+   * Checks the validity and uniqueness of specific system participants.
    *
    * @param participants a set of specific system participants
-   * @param nodes Set of already known nodes
    * @return a list of try objects either containing an {@link ValidationException} or an empty
    *     Success
    */
   protected static List<Try<Void, ? extends ValidationException>> checkSystemParticipants(
-      Set<? extends SystemParticipantInput> participants, Set<NodeInput> nodes) {
+      Set<? extends SystemParticipantInput> participants) {
     List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
     exceptions.add(
         Try.ofVoid(() -> checkAssetUniqueness(participants), DuplicateEntitiesException.class));
 
     participants.forEach(
-        participant -> {
-          exceptions.add(checkNodeAvailability(participant, nodes));
-          exceptions.addAll(SystemParticipantValidationUtils.check(participant));
-        });
+        participant -> exceptions.addAll(SystemParticipantValidationUtils.check(participant)));
 
     return exceptions;
   }
 
   /**
-   * Checks the given graphic elements for validity
+   * Returns the sets of system participants that are validated.
    *
-   * @param graphicElements Elements to check
-   * @param nodes Already known and checked nodes
-   * @param lines Already known and checked lines
+   * @param systemParticipants The system participants
+   * @return a list with one set of system participants per type
+   */
+  private static List<Set<? extends SystemParticipantInput>> participantsByType(
+      SystemParticipants systemParticipants) {
+    return List.of(
+        systemParticipants.getAirConditions(),
+        systemParticipants.getBmPlants(),
+        systemParticipants.getChpPlants(),
+        systemParticipants.getEvcs(),
+        systemParticipants.getEvs(),
+        systemParticipants.getFixedFeedIns(),
+        systemParticipants.getHeatPumps(),
+        systemParticipants.getLoads(),
+        systemParticipants.getPvPlants(),
+        systemParticipants.getStorages(),
+        systemParticipants.getWecPlants());
+  }
+
+  /**
+   * Checks the validity and uniqueness of each and every energy management unit.
+   *
+   * @param emUnits The energy management units
    * @return a list of try objects either containing an {@link ValidationException} or an empty
    *     Success
    */
-  protected static List<Try<Void, ? extends ValidationException>> checkGraphicElements(
-      GraphicElements graphicElements, Set<NodeInput> nodes, Set<LineInput> lines) {
-    Try<Void, InvalidEntityException> isNull = checkNonNull(graphicElements, "graphic elements");
+  protected static List<Try<Void, ? extends ValidationException>> checkEnergyManagementUnits(
+      EnergyManagementUnits emUnits) {
+    Try<Void, InvalidEntityException> isNull = checkNonNull(emUnits, "energy management units");
 
     if (isNull.isFailure()) {
       return List.of(isNull);
     }
 
-    List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
-
     /* sanity check to ensure uniqueness */
+    List<Try<Void, ? extends ValidationException>> exceptions = new ArrayList<>();
     exceptions.add(
         Try.ofVoid(
-            () -> checkUniqueEntities(graphicElements.allEntitiesAsList()),
-            DuplicateEntitiesException.class));
+            () -> checkAssetUniqueness(emUnits.getEmUnits()), DuplicateEntitiesException.class));
 
-    graphicElements
-        .getNodeGraphics()
-        .forEach(
-            graphic -> {
-              exceptions.addAll(GraphicValidationUtils.check(graphic));
-              exceptions.add(
-                  Try.ofVoid(
-                      !nodes.contains(graphic.getNode()),
-                      () ->
-                          buildGraphicExceptionMessage(
-                              graphic, "node", graphic.getNode().getUuid())));
-            });
-
-    graphicElements
-        .getLineGraphics()
-        .forEach(
-            graphic -> {
-              exceptions.addAll(GraphicValidationUtils.check(graphic));
-              exceptions.add(
-                  Try.ofVoid(
-                      !lines.contains(graphic.getLine()),
-                      () ->
-                          buildGraphicExceptionMessage(
-                              graphic, "line", graphic.getLine().getUuid())));
-            });
+    emUnits
+        .getEmUnits()
+        .forEach(emUnit -> exceptions.addAll(EnergyManagementValidationUtils.check(emUnit)));
 
     return exceptions;
   }
@@ -381,23 +423,25 @@ public class GridContainerValidationUtils extends ValidationUtils {
       AssetInput input, Collection<NodeInput> nodes) {
     boolean available;
 
-    if (input instanceof Transformer3WInput transformer) {
-      available =
-          !nodes.containsAll(
-              Arrays.asList(
-                  transformer.getNodeA(), transformer.getNodeB(), transformer.getNodeC()));
-    } else if (input instanceof ConnectorInput connector) {
-      available = !nodes.containsAll(Arrays.asList(connector.getNodeA(), connector.getNodeB()));
-    } else if (input instanceof SystemParticipantInput participant) {
-      available = !nodes.contains(participant.getNode());
-    } else if (input instanceof MeasurementUnitInput measurementUnit) {
-      available = !nodes.contains(measurementUnit.getNode());
-    } else {
-      return Failure.ofVoid(
-          new InvalidGridException(
-              "Checking the node availability of"
-                  + input.getClass().getSimpleName()
-                  + " is not implemented."));
+    switch (input) {
+      case Transformer3WInput transformer ->
+          available =
+              !nodes.containsAll(
+                  Arrays.asList(
+                      transformer.getNodeA(), transformer.getNodeB(), transformer.getNodeC()));
+      case ConnectorInput connector ->
+          available = !nodes.containsAll(Arrays.asList(connector.getNodeA(), connector.getNodeB()));
+      case ExtendedSystemParticipantInput participant ->
+          available = !nodes.contains(participant.getNode());
+      case MeasurementUnitInput measurementUnit ->
+          available = !nodes.contains(measurementUnit.getNode());
+      default -> {
+        return Failure.ofVoid(
+            new InvalidGridException(
+                "Checking the node availability of"
+                    + input.getClass().getSimpleName()
+                    + " is not implemented."));
+      }
     }
 
     return Try.ofVoid(
@@ -408,28 +452,5 @@ public class GridContainerValidationUtils extends ValidationUtils {
                     + " "
                     + input
                     + " is connected to a node that is not in the set of nodes."));
-  }
-
-  /**
-   * Creates a {@link InvalidEntityException} for graphic inputs.
-   *
-   * @param graphic input
-   * @param type of the graphic
-   * @param asset uuid of the referred asset
-   * @return a {@link Failure}
-   */
-  private static InvalidEntityException buildGraphicExceptionMessage(
-      GraphicInput graphic, String type, UUID asset) {
-    return new InvalidEntityException(
-        "The "
-            + type
-            + " graphic with uuid '"
-            + graphic.getUuid()
-            + "' refers to "
-            + type
-            + " with uuid '"
-            + asset
-            + "', that is not a,ong the provided ones.",
-        graphic);
   }
 }

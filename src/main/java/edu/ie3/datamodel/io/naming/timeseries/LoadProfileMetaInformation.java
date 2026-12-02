@@ -5,26 +5,34 @@
 */
 package edu.ie3.datamodel.io.naming.timeseries;
 
-import edu.ie3.datamodel.io.naming.TimeSeriesMetaInformation;
+import edu.ie3.datamodel.models.profile.PowerProfileKey;
 import java.util.Objects;
 import java.util.UUID;
 
 /** Specific meta information, that can be derived from a load profile time series file */
 public class LoadProfileMetaInformation extends TimeSeriesMetaInformation {
-  private final String profile;
+  private final PowerProfileKey profileKey;
 
-  public LoadProfileMetaInformation(String profile) {
+  public LoadProfileMetaInformation(String profileKey) {
+    this(profileKey, PowerProfileKey.Type.TS);
+  }
+
+  public LoadProfileMetaInformation(String profileKey, String type) {
+    this(profileKey, PowerProfileKey.Type.parse(type));
+  }
+
+  public LoadProfileMetaInformation(String profileKey, PowerProfileKey.Type type) {
     super(UUID.randomUUID());
-    this.profile = profile;
+    this.profileKey = new PowerProfileKey(profileKey, type);
   }
 
-  public LoadProfileMetaInformation(UUID uuid, String profile) {
-    super(uuid);
-    this.profile = profile;
+  public LoadProfileMetaInformation(PowerProfileKey powerProfileKey) {
+    super(UUID.randomUUID());
+    this.profileKey = powerProfileKey;
   }
 
-  public String getProfile() {
-    return profile;
+  public PowerProfileKey getProfileKey() {
+    return profileKey;
   }
 
   @Override
@@ -32,23 +40,16 @@ public class LoadProfileMetaInformation extends TimeSeriesMetaInformation {
     if (this == o) return true;
     if (!(o instanceof LoadProfileMetaInformation that)) return false;
     if (!super.equals(o)) return false;
-    return profile.equals(that.profile);
+    return profileKey.equals(that.profileKey);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(super.hashCode(), profile);
+    return Objects.hash(super.hashCode(), profileKey);
   }
 
   @Override
   public String toString() {
-    return "LoadProfileTimeSeriesMetaInformation{"
-        + "uuid='"
-        + getUuid()
-        + '\''
-        + ", profile='"
-        + profile
-        + '\''
-        + '}';
+    return "LoadProfileTimeSeriesMetaInformation{profileKey='" + profileKey.getValue() + '}';
   }
 }

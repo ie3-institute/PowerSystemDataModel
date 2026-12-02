@@ -26,15 +26,15 @@ Model of a cylindrical thermal storage using a fluid to store thermal energy.
 
    * - operator
      -
-     -
+     - [optional]
 
-   * - operationTime
+   * - operatesFrom/operatesUntil
      -
-     - Timely restriction of operation
+     - Timely restriction of operation [optional]
 
    * - thermalBus
      -
-     - Connection point to the thermal system
+     - UUID of the [thermal bus](#thermal-bus-model)
 
    * - storageVolumeLvl
      - m³
@@ -50,7 +50,7 @@ Model of a cylindrical thermal storage using a fluid to store thermal energy.
 
    * - c
      - kWh / (K &middot; m³)
-     - Specific heat capacity of the storage medium
+     - Volumetric heat capacity of the storage medium
      
    * - pThermalMax
      - kW

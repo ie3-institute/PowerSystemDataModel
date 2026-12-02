@@ -18,7 +18,7 @@ In contrast to the `JointGridContainer` it only covers one voltage level and the
 for the predominant voltage level apparent in the container.
 Why predominant?
 As of convention, the `SubGridContainers` hold also reference to the transformers leading to higher sub grids
-and their higher voltage coupling point.
+and their higher voltage coupling point. Thus, the higher voltage coupling point is part of more than one `SubGridContainer`.
 
 ![Sub grid boundary definition for transformers with upstream switchgear](../../../_static/figures/transformerWithSwitchGear.png)
 
@@ -56,10 +56,6 @@ A synoptic overview of both classes' attributes is given here:
      - –
      - see below
 
-   * - graphics
-     - –
-     - see below
-
    * - subGridTopologyGraph
      - –
      - topology of sub grids - only
@@ -75,6 +71,10 @@ A synoptic overview of both classes' attributes is given here:
      - sub grid number - only
        ``SubGridContainer``
 
+   * - soilData
+     - –
+     - see below - optional [soil data](/models/input/grid/soilData)
+
 ```
 
 ### RawGridElements
@@ -86,6 +86,13 @@ This sub container simply holds:
 * [two winding transformers](/models/input/grid/transformer2w)
 * [three winding transformers](/models/input/grid/transformer3w)
 * [measurement units](/models/input/grid/measurementunit)
+* [cable deployments](/models/input/grid/cableDeployment)
+
+
+### SoilData
+In contrast to the `RawGridElements`, the soil data is not a part of the raw grid. It is an optional
+[soil data](/models/input/grid/soilData) holder that collects soil types and soil layers. The soil
+layers are exposed via `allEntitiesAsList()`.
 
 
 ### SystemParticipants
@@ -103,13 +110,6 @@ This sub container simply holds:
 - [wind energy converters](/models/input/participant/wec)
 
 and the needed nested thermal models.
-
-
-### Graphics
-This sub container simply holds:
-
-* [schematic node graphics](/models/input/grid/nodegraphic)
-* [schematic line graphics](/models/input/grid/linegraphic)
 
 
 ## Container Concept

@@ -5,43 +5,41 @@
 */
 package edu.ie3.datamodel.io.factory.input;
 
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.input.NodeInput;
 import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.connector.Transformer3WInput;
 import edu.ie3.datamodel.models.input.connector.type.Transformer3WTypeInput;
+import java.util.Map;
 import java.util.UUID;
 
-public class Transformer3WInputFactory
-    extends ConnectorInputEntityFactory<Transformer3WInput, Transformer3WInputEntityData> {
+public class Transformer3WInputFactory extends ConnectorInputEntityFactory<Transformer3WInput> {
 
-  private static final String TAP_POS = "tapPos";
-  private static final String AUTO_TAP = "autoTap";
-  private static final String NODE_C = "nodeC";
+  private final Map<UUID, Transformer3WTypeInput> types;
 
-  public Transformer3WInputFactory() {
-    super(Transformer3WInput.class);
-  }
-
-  @Override
-  protected String[] getAdditionalFields() {
-    return new String[] {NODE_A, NODE_B, NODE_C, PARALLEL_DEVICES, TAP_POS, AUTO_TAP};
+  public Transformer3WInputFactory(
+      Map<UUID, OperatorInput> operators,
+      Map<UUID, NodeInput> nodes,
+      Map<UUID, Transformer3WTypeInput> types) {
+    super(operators, nodes, Transformer3WInput.class);
+    this.types = types;
   }
 
   @Override
   protected Transformer3WInput buildModel(
-      Transformer3WInputEntityData data,
+      FieldMap data,
       UUID uuid,
       String id,
       NodeInput nodeA,
       NodeInput nodeB,
       OperatorInput operator,
       OperationTime operationTime) {
-    final int parallelDevices = data.getInt(PARALLEL_DEVICES);
-    final NodeInput nodeC = data.getNodeC();
-    final Transformer3WTypeInput type = data.getType();
-    final int tapPos = data.getInt(TAP_POS);
-    final boolean autoTap = data.getBoolean(AUTO_TAP);
+    int parallelDevices = data.getInt(PARALLEL_DEVICES);
+    NodeInput nodeC = data.getEntity(NODE_C, nodes);
+    Transformer3WTypeInput type = data.getType(types);
+    int tapPos = data.getInt(TAP_POS);
+    boolean autoTap = data.getBoolean(AUTO_TAP);
 
     return new Transformer3WInput(
         uuid,
@@ -54,6 +52,7 @@ public class Transformer3WInputFactory
         parallelDevices,
         type,
         tapPos,
-        autoTap);
+        autoTap,
+        data.additionalInformation());
   }
 }

@@ -5,10 +5,12 @@
  */
 package edu.ie3.datamodel.io.factory.timeseries
 
-import edu.ie3.datamodel.io.naming.timeseries.LoadProfileMetaInformation
+import edu.ie3.datamodel.io.factory.FieldMap
+import edu.ie3.datamodel.io.source.DataSource
 import edu.ie3.datamodel.models.profile.LoadProfile
 import edu.ie3.datamodel.models.timeseries.repetitive.LoadProfileEntry
 import edu.ie3.datamodel.models.value.load.RandomLoadValues
+import edu.ie3.datamodel.utils.CollectionUtils
 import edu.ie3.util.quantities.PowerSystemUnits
 import spock.lang.Shared
 import spock.lang.Specification
@@ -24,7 +26,7 @@ class RandomLoadProfileFactoryTest extends Specification {
   def setupSpec() {
     factory = new RandomLoadProfileFactory()
 
-    def data0 = new LoadProfileData([
+    def data0 = [
       "kSa": "0.266806721687317",
       "kSu": "0.295997023582459",
       "kWd": "0.279087692499161",
@@ -35,9 +37,9 @@ class RandomLoadProfileFactoryTest extends Specification {
       "sigmaSu": "0.0370676517486572",
       "sigmaWd": "0.0293692331761122",
       "quarterHour": "0"
-    ] as Map, RandomLoadValues)
+    ]
 
-    def data1 = new LoadProfileData([
+    def data1 = [
       "kSa": "0.281179457902908",
       "kSu": "0.299608528614044",
       "kWd": "0.275292456150055",
@@ -48,9 +50,9 @@ class RandomLoadProfileFactoryTest extends Specification {
       "sigmaSu": "0.0334825366735458",
       "sigmaWd": "0.0265011098235846",
       "quarterHour": "1"
-    ] as Map, RandomLoadValues)
+    ]
 
-    def data2 = new LoadProfileData([
+    def data2 = [
       "kSa": "0.275563269853592",
       "kSu": "0.29670587182045",
       "kWd": "0.252942383289337",
@@ -61,12 +63,12 @@ class RandomLoadProfileFactoryTest extends Specification {
       "sigmaSu": "0.0310499873012304",
       "sigmaWd": "0.0245211906731129",
       "quarterHour": "2"
-    ] as Map, RandomLoadValues)
+    ]
 
     allEntries = [
-      factory.buildModel(data0),
-      factory.buildModel(data1),
-      factory.buildModel(data2)
+      factory.buildModel(new FieldMap(data0)),
+      factory.buildModel(new FieldMap(data1)),
+      factory.buildModel(new FieldMap(data2))
     ].flatten() as Set<LoadProfileEntry<RandomLoadValues>>
   }
 
@@ -95,10 +97,10 @@ class RandomLoadProfileFactoryTest extends Specification {
 
   def "A RandomLoadProfileFactory refuses to build from invalid data"() {
     given:
-    def actualFields = factory.newSet("Wd", "Sa", "Su")
+    def actualFields = CollectionUtils.newSet("Wd", "Sa", "Su")
 
     when:
-    def actual = factory.validate(actualFields, RandomLoadValues)
+    def actual = DataSource.validate(actualFields, RandomLoadValues)
 
     then:
     actual.failure
@@ -123,29 +125,24 @@ class RandomLoadProfileFactoryTest extends Specification {
     ] as Map
 
     when:
-    def entry = factory.buildModel(new LoadProfileData<>(data, RandomLoadValues))
+    def entry = factory.buildModel(new FieldMap(data))
 
     then:
     entry.value.class == RandomLoadValues
   }
 
   def "A RandomLoadProfileFactory builds time series from entries"() {
-    given:
-    UUID uuid = UUID.fromString("fa3894c1-25af-479c-8a40-1323bb9150a9")
-    LoadProfileMetaInformation metaInformation = new LoadProfileMetaInformation(uuid, "random")
-
-
     when:
-    def lpts = factory.build(metaInformation, allEntries)
+    def lpts = factory.build(LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE.key, allEntries)
 
     then:
-    lpts.loadProfile == LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE
+    lpts.powerProfileKey == LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE.key
     lpts.entries.size() == 3
   }
 
   def "A RandomLoadProfileFactory does return the max power correctly"() {
     when:
-    def maxPower = factory.calculateMaxPower(LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE, allEntries)
+    def maxPower = factory.calculateMaxPower(LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE.key, allEntries)
 
     then:
     maxPower == Quantities.getQuantity(159d, PowerSystemUnits.WATT)
@@ -153,7 +150,7 @@ class RandomLoadProfileFactoryTest extends Specification {
 
   def "A RandomLoadProfileFactory does return an energy scaling correctly"() {
     when:
-    def energyScaling = factory.getLoadProfileEnergyScaling(LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE)
+    def energyScaling = factory.getLoadProfileEnergyScaling(LoadProfile.RandomLoadProfile.RANDOM_LOAD_PROFILE.key)
 
     then:
     energyScaling == Quantities.getQuantity(716.5416966513656, PowerSystemUnits.KILOWATTHOUR)

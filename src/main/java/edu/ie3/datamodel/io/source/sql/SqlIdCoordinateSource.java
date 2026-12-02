@@ -7,9 +7,10 @@ package edu.ie3.datamodel.io.source.sql;
 
 import static edu.ie3.datamodel.io.source.sql.SqlDataSource.createBaseQueryString;
 
+import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.connectors.SqlConnector;
-import edu.ie3.datamodel.io.factory.SimpleFactoryData;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.io.factory.timeseries.SqlIdCoordinateFactory;
 import edu.ie3.datamodel.io.naming.DatabaseNamingStrategy;
 import edu.ie3.datamodel.io.source.IdCoordinateSource;
@@ -88,28 +89,28 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
 
   @Override
   public void validate() throws ValidationException {
-    validate(IdCoordinateInput.class, this::getSourceFields, factory);
+    validate(IdCoordinateInput.SqlIdCoordinateInput.class, this::getSourceFields);
   }
 
   @Override
-  public Optional<Set<String>> getSourceFields() {
+  public Optional<Set<String>> getSourceFields() throws SourceException {
     return dataSource.getSourceFields(coordinateTableName);
   }
 
   @Override
-  public Optional<Point> getCoordinate(int id) {
+  public Optional<Point> getCoordinate(int id) throws SourceException {
     List<CoordinateValue> values =
         executeQueryToStream(queryForPoint, ps -> ps.setInt(1, id)).toList();
 
     if (values.isEmpty()) {
       return Optional.empty();
     } else {
-      return Optional.of(values.get(0).coordinate);
+      return Optional.of(values.getFirst().coordinate);
     }
   }
 
   @Override
-  public Collection<Point> getCoordinates(int... ids) {
+  public Collection<Point> getCoordinates(int... ids) throws SourceException {
     Object[] idSet = Arrays.stream(ids).boxed().distinct().toArray();
 
     return executeQueryToStream(
@@ -123,7 +124,7 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
   }
 
   @Override
-  public Optional<Integer> getId(Point coordinate) {
+  public Optional<Integer> getId(Point coordinate) throws SourceException {
     double latitude = coordinate.getY();
     double longitude = coordinate.getX();
 
@@ -139,17 +140,18 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
     if (values.isEmpty()) {
       return Optional.empty();
     } else {
-      return Optional.of(values.get(0).id);
+      return Optional.of(values.getFirst().id);
     }
   }
 
   @Override
-  public Collection<Point> getAllCoordinates() {
+  public Collection<Point> getAllCoordinates() throws SourceException {
     return executeQueryToStream(basicQuery + ";").map(value -> value.coordinate).toList();
   }
 
   @Override
-  public List<CoordinateDistance> getNearestCoordinates(Point coordinate, int n) {
+  public List<CoordinateDistance> getNearestCoordinates(Point coordinate, int n)
+      throws SourceException {
     List<Point> points =
         executeQueryToStream(
                 queryForNearestPoints,
@@ -165,14 +167,14 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
 
   @Override
   public List<CoordinateDistance> getClosestCoordinates(
-      Point coordinate, int n, ComparableQuantity<Length> distance) {
+      Point coordinate, int n, ComparableQuantity<Length> distance) throws SourceException {
     List<Point> points = getCoordinatesInBoundingBox(coordinate, distance);
     return calculateCoordinateDistances(coordinate, n, points);
   }
 
   @Override
   public List<CoordinateDistance> findCornerPoints(
-      Point coordinate, ComparableQuantity<Length> distance) {
+      Point coordinate, ComparableQuantity<Length> distance) throws SourceException {
     List<Point> points = getCoordinatesInBoundingBox(coordinate, distance);
     return findCornerPoints(
         coordinate, GeoUtils.calcOrderedCoordinateDistances(coordinate, points));
@@ -181,7 +183,7 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
   private List<Point> getCoordinatesInBoundingBox(
-      Point coordinate, ComparableQuantity<Length> distance) {
+      Point coordinate, ComparableQuantity<Length> distance) throws SourceException {
     Envelope envelope = GeoUtils.calculateBoundingBox(coordinate, distance);
 
     return executeQueryToStream(
@@ -198,20 +200,16 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
 
   private CoordinateValue createCoordinateValue(Map<String, String> fieldToValues) {
     fieldToValues.remove("distance");
-
-    SimpleFactoryData simpleFactoryData =
-        new SimpleFactoryData(fieldToValues, IdCoordinateInput.class);
-
-    IdCoordinateInput idCoordinate = factory.get(simpleFactoryData).getOrThrow();
+    IdCoordinateInput idCoordinate = factory.get(new FieldMap(fieldToValues)).getOrThrow();
     return new CoordinateValue(idCoordinate.id(), idCoordinate.point());
   }
 
-  private Stream<CoordinateValue> executeQueryToStream(String query) {
+  private Stream<CoordinateValue> executeQueryToStream(String query) throws SourceException {
     return dataSource.executeQuery(query).map(this::createCoordinateValue);
   }
 
   private Stream<CoordinateValue> executeQueryToStream(
-      String query, SqlDataSource.AddParams addParams) {
+      String query, SqlDataSource.AddParams addParams) throws SourceException {
     return dataSource.executeQuery(query, addParams).map(this::createCoordinateValue);
   }
 
@@ -249,7 +247,7 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
   }
 
   /**
-   * Creates a basic query to retrieve all entries in a given box. The box is defines by a latitude
+   * Creates a basic query to retrieve all entries in a given box. The box is defined by a latitude
    * interval and a longitude interval. The intervals are provided via an envelope. The pattern
    * looks like this: <br>
    * {@code <base query> WHERE ST_Intersects(ST_MakeEnvelope(?, ?, ?, ?, 4326 ) , <point column> )

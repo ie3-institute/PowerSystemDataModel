@@ -5,6 +5,7 @@
 */
 package edu.ie3.datamodel.models.value.load;
 
+import static edu.ie3.datamodel.models.profile.BdewStandardLoadProfile.*;
 import static edu.ie3.datamodel.models.value.load.BdewLoadValues.BdewSeason.WINTER;
 import static edu.ie3.datamodel.models.value.load.BdewLoadValues.BdewSeason.getSeason;
 import static java.lang.Math.pow;
@@ -14,6 +15,7 @@ import static tech.units.indriya.unit.Units.WATT;
 
 import edu.ie3.datamodel.exceptions.ParsingException;
 import edu.ie3.datamodel.models.profile.BdewStandardLoadProfile;
+import edu.ie3.datamodel.models.profile.PowerProfileKey;
 import edu.ie3.datamodel.models.value.PValue;
 import java.io.*;
 import java.time.Month;
@@ -26,7 +28,7 @@ import java.util.stream.Stream;
 import tech.units.indriya.quantity.Quantities;
 
 /** Load values for a {@link BdewStandardLoadProfile} */
-public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile> {
+public final class BdewLoadValues implements LoadValues {
   public final BdewScheme scheme;
   private transient Map<BdewKey, Double> values;
 
@@ -104,14 +106,15 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
   }
 
   @Override
-  public PValue getValue(ZonedDateTime time, BdewStandardLoadProfile loadProfile) {
-    double power =
-        switch (loadProfile) {
-          case H0, H25, P25, S25 ->
-              /* For the residential average profile, a dynamization has to be taken into account */
-              dynamization(getPower(time), time.getDayOfYear()); // leap years are ignored
-          default -> getPower(time);
-        };
+  public PValue getValue(ZonedDateTime time, PowerProfileKey powerProfileKey) {
+    double power;
+
+    if (powerProfileKey.equalsAny(H0, H25, P25, S25)) {
+      /* For the residential average profile, a dynamization has to be taken into account */
+      power = dynamization(getPower(time), time.getDayOfYear()); // leap years are ignored
+    } else {
+      power = getPower(time);
+    }
 
     return new PValue(Quantities.getQuantity(power, WATT));
   }
@@ -135,11 +138,10 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
 
   private String valueString() {
     return values.entrySet().stream()
-        .map(
-            entry -> {
-              double value = entry.getValue();
-              return entry.getKey().getName() + "=" + value + ", ";
-            })
+        .map(entry -> {
+          double value = entry.getValue();
+          return entry.getKey().getName() + "=" + value + ", ";
+        })
         .reduce("", (a, b) -> a + b);
   }
 
@@ -214,10 +216,8 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
     private static <S, K extends BdewKey> Collection<K> getKeys(
         S[] seasons, BiFunction<S, DayType, K> function) {
       return Arrays.stream(seasons)
-          .flatMap(
-              m ->
-                  Arrays.stream(BdewLoadValues.DayType.values())
-                      .map(type -> function.apply(m, type)))
+          .flatMap(m ->
+              Arrays.stream(BdewLoadValues.DayType.values()).map(type -> function.apply(m, type)))
           .toList();
     }
   }
@@ -226,7 +226,7 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
 
     @Override
     public String getSeasonName() {
-      return season.toString().substring(0, 2);
+      return season.getKey();
     }
 
     @Override
@@ -238,8 +238,7 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
   private record Bdew2025Key(Month season, DayType type) implements BdewKey {
     @Override
     public String getSeasonName() {
-      String seasonString = season.toString();
-      return seasonString.charAt(0) + seasonString.substring(1, 3).toLowerCase();
+      return season.toString().substring(0, 3).toLowerCase();
     }
 
     @Override
@@ -262,14 +261,14 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
 
     public static BdewSeason parse(String key) throws ParsingException {
       return switch (key) {
-        case "Wi", "Winter" -> WINTER;
-        case "Su", "Summer" -> SUMMER;
-        case "Tr", "Intermediate" -> TRANSITION;
+        case "wi", "Wi", "Winter" -> WINTER;
+        case "su", "Su", "Summer" -> SUMMER;
+        case "tr", "Tr", "Transition" -> TRANSITION;
         default ->
             throw new ParsingException(
                 "There is no season for key:"
                     + key
-                    + ". Permissible keys: 'Wi', 'Winter', 'Su', 'Summer', 'Tr', 'Intermediate'");
+                    + ". Permissible keys: 'wi', 'Wi', 'Winter', 'su', 'Su', 'Summer', 'tr', 'Tr', 'Transition'");
       };
     }
 
@@ -317,7 +316,7 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
     }
 
     public String getKey() {
-      return key;
+      return key.substring(0, 2).toLowerCase();
     }
 
     @Override
@@ -431,7 +430,7 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
 
     /**
      * Returns a {@link Set} view of the keys contained in this map. The set is backed by the map,
-     * so changes to the map are reflected in the set, and vice-versa. If the map is modified while
+     * so changes to the map are reflected in the set, and vice versa. If the map is modified while
      * an iteration over the set is in progress (except through the iterator's own {@code remove}
      * operation), the results of the iteration are undefined. The set supports element removal,
      * which removes the corresponding mapping from the map, via the {@code Iterator.remove}, {@code
@@ -446,7 +445,7 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
 
     /**
      * Returns a {@link Collection} view of the values contained in this map. The collection is
-     * backed by the map, so changes to the map are reflected in the collection, and vice-versa. If
+     * backed by the map, so changes to the map are reflected in the collection, and vice versa. If
      * the map is modified while an iteration over the collection is in progress (except through the
      * iterator's own {@code remove} operation), the results of the iteration are undefined. The
      * collection supports element removal, which removes the corresponding mapping from the map,
@@ -464,8 +463,8 @@ public final class BdewLoadValues implements LoadValues<BdewStandardLoadProfile>
      * Maps the {@link BdewKey} to a new value.
      *
      * @param mapper function
-     * @return the new {@link BdewMap}
      * @param <R> type of new values
+     * @return the new {@link BdewMap}
      */
     public <R> Map<BdewKey, R> map(Function<V, R> mapper) {
       HashMap<BdewKey, R> map = new HashMap<>();

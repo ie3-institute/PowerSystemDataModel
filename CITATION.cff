@@ -55,11 +55,13 @@ authors:
     given-names: Simon
   - family-names: Petersmeier
     given-names: Pierre
+  - family-names: Uhlmann
+    given-names: Gina
 repository-code: https://github.com/ie3-institute/PowerSystemDataModel
 keywords:
   - power system data model
   - power system
   - energy system
 license: BSD-3-Clause
-version: 8.1.0
-date-released: 2025-07-25
+version: 9.3.0
+date-released: 2026-10-29

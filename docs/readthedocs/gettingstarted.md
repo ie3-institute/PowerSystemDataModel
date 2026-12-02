@@ -20,28 +20,7 @@ On [Maven central](https://search.maven.org/artifact/com.github.ie3-institute/Po
 <dependency>
   <groupId>com.github.ie3-institute</groupId>
   <artifactId>PowerSystemDataModel</artifactId>
-  <version>5.0.1</version>
-</dependency>
-```
-
-### Snapshot releases
-
-Available on [OSS Sonatype](https://s01.oss.sonatype.org/).
-Add the correct repository:
-
-```xml
-<repositories>
-  <repository>https://s01.oss.sonatype.org/content/repositories/snapshots</repository>
-</repositories>
-```
-
-and add the dependency:
-
-```xml
-<dependency>
-  <groupId>com.github.ie3-institute</groupId>
-  <artifactId>PowerSystemDataModel</artifactId>
-  <version>6.0-SNAPSHOT</version>
+  <version>9.3.0</version>
 </dependency>
 ```
 

@@ -5,31 +5,21 @@
 */
 package edu.ie3.datamodel.io.factory.timeseries;
 
-import edu.ie3.datamodel.io.factory.EntityData;
 import edu.ie3.datamodel.io.factory.EntityFactory;
-import edu.ie3.datamodel.io.source.TimeSeriesMappingSource;
-import java.util.List;
-import java.util.Set;
+import edu.ie3.datamodel.io.factory.FieldMap;
+import edu.ie3.datamodel.io.source.TimeSeriesMappingSource.MappingEntry;
 import java.util.UUID;
 
-public class TimeSeriesMappingFactory
-    extends EntityFactory<TimeSeriesMappingSource.MappingEntry, EntityData> {
-  private static final String ASSET = "asset";
-  private static final String TIME_SERIES = "timeSeries";
+public class TimeSeriesMappingFactory extends EntityFactory<MappingEntry, MappingEntry> {
 
   public TimeSeriesMappingFactory() {
-    super(TimeSeriesMappingSource.MappingEntry.class);
+    super(MappingEntry.class);
   }
 
   @Override
-  protected List<Set<String>> getFields(Class<?> entityClass) {
-    return List.of(newSet(ASSET, TIME_SERIES));
-  }
-
-  @Override
-  protected TimeSeriesMappingSource.MappingEntry buildModel(EntityData data) {
+  protected MappingEntry buildModel(FieldMap data) {
     UUID asset = data.getUUID(ASSET);
     UUID timeSeries = data.getUUID(TIME_SERIES);
-    return new TimeSeriesMappingSource.MappingEntry(asset, timeSeries);
+    return new MappingEntry(asset, timeSeries);
   }
 }

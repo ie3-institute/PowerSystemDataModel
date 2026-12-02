@@ -20,7 +20,7 @@ import javax.measure.quantity.Length
 
 abstract class WeatherTestData {
 
-  static final class DummyIdCoordinateSource extends IdCoordinateSource implements CsvTestDataMeta {
+  static class DummyIdCoordinateSource extends IdCoordinateSource implements CsvTestDataMeta {
 
     @Override
     Optional<Set<String>> getSourceFields() throws SourceException {
@@ -39,25 +39,17 @@ abstract class WeatherTestData {
     }
     @Override
     Collection<Point> getCoordinates(int... ids) {
-      return Stream.of(ids).map(this.&getCoordinate).filter({ c -> c != null }).collect(Collectors.toSet())
+      return Stream.of(ids).map(this.&getCoordinate).filter({ c ->
+        c != null
+      }).collect(Collectors.toSet())
     }
     @Override
     Optional<Integer> getId(Point coordinate) {
-      if (coordinate.x == 49 && coordinate.y == 7) {
-        return Optional.of(193186)
-      }
-      if (coordinate.x == 49 && coordinate.y == 8) {
-        return Optional.of(193187)
-      }
-      if (coordinate.x == 50 && coordinate.y == 7) {
-        return Optional.of(193188)
-      }
-      if (coordinate.x == 50 && coordinate.y == 8) {
-        return Optional.of(67775)
-      }
-      if (coordinate.x == 51 && coordinate.y == 7) {
-        return Optional.of(67776)
-      }
+      if (coordinate.x == 49 && coordinate.y == 7) return Optional.of(193186)
+      if (coordinate.x == 49 && coordinate.y == 8) return Optional.of(193187)
+      if (coordinate.x == 50 && coordinate.y == 7) return Optional.of(193188)
+      if (coordinate.x == 50 && coordinate.y == 8) return Optional.of(67775)
+      if (coordinate.x == 51 && coordinate.y == 7) return Optional.of(67776)
       return Optional.empty()
     }
 

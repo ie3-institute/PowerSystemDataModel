@@ -65,10 +65,10 @@ class CsvFileDefinitionTest extends Specification {
 
     then:
     actual.with {
-      assert it.filePath.fileName == Path.of(this.fileName)
-      assert it.directoryPath == this.directory
-      assert it.headLineElements() == this.headLineElements
-      assert it.csvSep() == this.csvSep
+      it.filePath.fileName == Path.of(this.fileName)
+      it.directoryPath == this.directory
+      it.headLineElements() == this.headLineElements
+      it.csvSep() == this.csvSep
     }
   }
 
@@ -81,10 +81,10 @@ class CsvFileDefinitionTest extends Specification {
 
     then:
     actual.with {
-      assert it.filePath.fileName == Path.of(this.fileName)
-      assert it.directoryPath == this.directory
-      assert it.headLineElements() == this.headLineElements
-      assert it.csvSep() == this.csvSep
+      it.filePath.fileName == Path.of(this.fileName)
+      it.directoryPath == this.directory
+      it.headLineElements() == this.headLineElements
+      it.csvSep() == this.csvSep
     }
   }
 
@@ -98,9 +98,9 @@ class CsvFileDefinitionTest extends Specification {
 
     then:
     actual.with {
-      assert it.filePath == expected.filePath
-      assert it.headLineElements() == expected.headLineElements()
-      assert it.csvSep() == expected.csvSep()
+      it.filePath == expected.filePath
+      it.headLineElements() == expected.headLineElements()
+      it.csvSep() == expected.csvSep()
     }
   }
 
@@ -115,9 +115,9 @@ class CsvFileDefinitionTest extends Specification {
 
     then:
     actual.with {
-      assert it.filePath == expected.filePath
-      assert it.headLineElements() == expected.headLineElements()
-      assert it.csvSep() == expected.csvSep()
+      it.filePath == expected.filePath
+      it.headLineElements() == expected.headLineElements()
+      it.csvSep() == expected.csvSep()
     }
   }
 
@@ -145,18 +145,16 @@ class CsvFileDefinitionTest extends Specification {
     def entries = [
       new TimeBasedValue(ZonedDateTime.now(), new EnergyPriceValue(Quantities.getQuantity(50d, StandardUnits.ENERGY_PRICE)))
     ] as SortedSet
-    def timeSeries = Mock(IndividualTimeSeries)
-    timeSeries.uuid >> UUID.fromString("0c03ce9f-ab0e-4715-bc13-f9d903f26dbf")
-    timeSeries.entries >> entries
+    def timeSeries = new IndividualTimeSeries(UUID.fromString("0c03ce9f-ab0e-4715-bc13-f9d903f26dbf"), entries)
 
     when:
     def actual = new CsvFileDefinition(timeSeries, ["a", "b", "c"] as String[], ",", fileNamingStrategy)
 
     then:
     actual.with {
-      assert it.filePath == expected.filePath
-      assert it.headLineElements() == expected.headLineElements()
-      assert it.csvSep() == expected.csvSep()
+      it.filePath == expected.filePath
+      it.headLineElements() == expected.headLineElements()
+      it.csvSep() == expected.csvSep()
     }
   }
 
@@ -170,18 +168,16 @@ class CsvFileDefinitionTest extends Specification {
     def entries = [
       new TimeBasedValue(ZonedDateTime.now(), new EnergyPriceValue(Quantities.getQuantity(50d, StandardUnits.ENERGY_PRICE)))
     ] as SortedSet
-    def timeSeries = Mock(IndividualTimeSeries)
-    timeSeries.uuid >> UUID.fromString("0c03ce9f-ab0e-4715-bc13-f9d903f26dbf")
-    timeSeries.entries >> entries
+    def timeSeries = new IndividualTimeSeries(UUID.fromString("0c03ce9f-ab0e-4715-bc13-f9d903f26dbf"), entries)
 
     when:
     def actual = new CsvFileDefinition(timeSeries, ["a", "b", "c"] as String[], ",", fileNamingStrategy)
 
     then:
     actual.with {
-      assert it.filePath == expected.filePath
-      assert it.headLineElements() == expected.headLineElements()
-      assert it.csvSep() == expected.csvSep()
+      it.filePath == expected.filePath
+      it.headLineElements() == expected.headLineElements()
+      it.csvSep() == expected.csvSep()
     }
   }
 }

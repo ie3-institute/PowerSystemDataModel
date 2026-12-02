@@ -22,7 +22,7 @@ There is a default mapping from model class to naming of entities in the case yo
 (de-)serialization of models.
 You may extend / alter the naming with pre- or suffix by calling `new EntityPersistenceNamingStrategy("prefix","suffix")`.
 
-### Input
+### Inputs
 
 ```{list-table}
    :header-rows: 1
@@ -73,17 +73,7 @@ You may extend / alter the naming with pre- or suffix by calling `new EntityPers
 * - wind energy converter
   - *prefix_* wec_input *_suffix*  
     *prefix_* wec_type_input *_suffix*
-* - schematic node graphic
-  - *prefix_* node_graphic_input *_suffix*
-* - schematic line graphic
-  - *prefix_* line_graphic_input *_suffix*
 ```
-
-### Id Coordinate
-Csv id coordinate sources can have two different ways to represent their coordinate:
-1. ICON: Takes a `latitude` and a `longitude` column
-2. COSMO: Takes a `lat_rot`, a `long_rot`, a `lat_geo` and a `long_geo` column
-
 
 ### Time Series
 
@@ -148,7 +138,7 @@ The following keys are supported until now:
      - Active, reactive and heat power.
        Permissible head line: ``time,p,q,h``
    * - v
-     - Voltage mangnitude in pu and angle in °.
+     - Voltage magnitude in pu and angle in °.
        Permissible head line: ``time,vMag,vAng``
    * - weather
      - Weather information.
@@ -160,6 +150,12 @@ The following keys are supported until now:
 ##### Load Profile Time Series
 
 The following profiles are supported until now:
+
+Note:
+Load profile keys must be unique across all load-profile sources. Do not use the same profile key
+for both CSV (lpts_*) and Markov JSON (markov_*), e.g. avoid having both lpts_h0.csv and
+markov_h0.json.
+
 ```{list-table}
    :widths: auto
    :class: wrapping
@@ -175,8 +171,12 @@ The following profiles are supported until now:
      - BDEW standard load profiles 2025 ([source](https://www.bdew.de/energie/standardlastprofile-strom/))
      - Permissible head line: ``janSa,janSu,janWd,febSa,febSu,febWd,marSa,marSu,marWd,aprSa,aprSu,aprWd,maySa,maySu,mayWd,junSa,junSu,junWd,julSa,julSu,julWd,augSa,augSu,augWd,sepSa,sepSu,sepWd,octSa,octSu,octWd,novSa,novSu,novWd,decSa,decSu,decWd,quarterHour``
    * - random
-     - A random load proile based on: ``Kays - Agent-based simulation environment for improving the planning of distribution grids``
+     - A random load profile based on: ``Kays - Agent-based simulation environment for improving the planning of distribution grids``
      - Permissible head line: ``kSa,kSu,kWd,mySa,mySu,myWd,sigmaSa,sigmaSu,sigmaWd,quarterHour``
+   * - markov
+     - Markov-chain-based stochastic load profiles from JSON files (``markov_<key>.json``).
+       See {ref}`Markov-based Load Profiles <markov-load-model>` for the full JSON schema documentation.
+     - Not a CSV format. Uses JSON with schema ``simonaMarkovLoad:psdm:1.0``.
 
 ```
 
@@ -253,7 +253,7 @@ grid. It consists of the three main blocks:
 
 1. [Raw grid elements](/models/input/grid/gridcontainer)
 2. [System participants](/models/input/grid/gridcontainer)
-3. [Graphics](/models/input/grid/gridcontainer)
+3. [Energy Management](/models/input/grid/gridcontainer)
 
 Those blocks are also reflected in the structure of data source interface definitions.
 There is one source for each of the containers, respectively.
@@ -283,26 +283,22 @@ An application example to load an *exampleGrid* from csv files located in `./exa
             thermalSource,
             rawGridSource
     );
-    GraphicSource graphicsSource = new CsvGraphicSource(
-            csvSep,
-            folderPath,
-            namingStrategy,
-            typeSource,
-            rawGridSource
-    );
+    EnergyManagementSource emSource = new EnergyManagementSource(typeSource, dataSource);
     
     /* Loading models */
     RawGridElements rawGridElements = rawGridSource.getGridData().orElseThrow(
             () -> new SourceException("Error during reading of raw grid data."));
     SystemParticipants systemParticipants = systemParticipantSource.getSystemParticipants().orElseThrow(
             () -> new SourceException("Error during reading of system participant data."));
-    GraphicElements graphicElements = graphicsSource.getGraphicElements().orElseThrow(
-            () -> new SourceException("Error during reading of graphic elements."));
+    Try<EnergyManagementUnits, SourceException> emUnits =
+        Try.of(
+            () -> new EnergyManagementUnits(new HashSet<>(emSource.getEmUnits(operators).values())),
+            SourceException.class);        
     JointGridContainer fullGrid = new JointGridContainer(
             gridName,
             rawGridElements,
             systemParticipants,
-            graphicElements
+            emUnits.getOrThrow()
     );
 ```
 

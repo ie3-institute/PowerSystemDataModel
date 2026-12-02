@@ -5,6 +5,7 @@
 */
 package edu.ie3.datamodel.io.factory.input.participant;
 
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.input.EmInput;
 import edu.ie3.datamodel.models.input.NodeInput;
@@ -12,37 +13,42 @@ import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.system.WecInput;
 import edu.ie3.datamodel.models.input.system.characteristic.ReactivePowerCharacteristic;
 import edu.ie3.datamodel.models.input.system.type.WecTypeInput;
+import java.util.Map;
 import java.util.UUID;
 
-public class WecInputFactory
-    extends SystemParticipantInputEntityFactory<
-        WecInput, SystemParticipantTypedEntityData<WecTypeInput>> {
-  private static final String TYPE = "type";
-  private static final String MARKET_REACTION = "marketReaction";
+/** Factory to create instances of {@link WecInput}s. */
+public class WecInputFactory extends ExtendedSystemParticipantInputEntityFactory<WecInput> {
 
-  public WecInputFactory() {
-    super(WecInput.class);
-  }
+  private final Map<UUID, WecTypeInput> types;
 
-  @Override
-  protected String[] getAdditionalFields() {
-    return new String[] {TYPE, MARKET_REACTION};
+  public WecInputFactory(
+      Map<UUID, OperatorInput> operators,
+      Map<UUID, NodeInput> nodes,
+      Map<UUID, EmInput> emUnits,
+      Map<UUID, WecTypeInput> types) {
+    super(operators, nodes, emUnits, WecInput.class);
+    this.types = types;
   }
 
   @Override
   protected WecInput buildModel(
-      SystemParticipantTypedEntityData<WecTypeInput> data,
+      FieldMap data,
       UUID uuid,
       String id,
       NodeInput node,
       ReactivePowerCharacteristic qCharacteristics,
       OperatorInput operator,
-      OperationTime operationTime) {
-    WecTypeInput typeInput = data.getTypeInput();
-    EmInput em = data.getControllingEm().orElse(null);
-    final boolean marketReaction = data.getBoolean(MARKET_REACTION);
-
+      OperationTime operationTime,
+      EmInput controllingEm) {
     return new WecInput(
-        uuid, id, operator, operationTime, node, qCharacteristics, em, typeInput, marketReaction);
+        uuid,
+        id,
+        operator,
+        operationTime,
+        node,
+        qCharacteristics,
+        controllingEm,
+        data.getType(types),
+        data.additionalInformation());
   }
 }

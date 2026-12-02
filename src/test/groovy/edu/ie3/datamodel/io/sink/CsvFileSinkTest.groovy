@@ -7,6 +7,7 @@ package edu.ie3.datamodel.io.sink
 
 import static edu.ie3.util.quantities.PowerSystemUnits.DEGREE_GEOM
 import static edu.ie3.util.quantities.PowerSystemUnits.KILOVOLTAMPERE
+import static tech.units.indriya.unit.Units.METRE
 import static tech.units.indriya.unit.Units.PERCENT
 
 import edu.ie3.datamodel.io.naming.FileNamingStrategy
@@ -20,12 +21,14 @@ import edu.ie3.datamodel.models.StandardUnits
 import edu.ie3.datamodel.models.input.EmInput
 import edu.ie3.datamodel.models.input.NodeInput
 import edu.ie3.datamodel.models.input.OperatorInput
+import edu.ie3.datamodel.models.input.SoilLayer
+import edu.ie3.datamodel.models.input.SoilType
 import edu.ie3.datamodel.models.input.connector.LineInput
 import edu.ie3.datamodel.models.input.connector.Transformer2WInput
+import edu.ie3.datamodel.models.input.connector.type.CableTypeInput
 import edu.ie3.datamodel.models.input.connector.type.LineTypeInput
 import edu.ie3.datamodel.models.input.connector.type.Transformer2WTypeInput
-import edu.ie3.datamodel.models.input.graphics.LineGraphicInput
-import edu.ie3.datamodel.models.input.graphics.NodeGraphicInput
+import edu.ie3.datamodel.models.input.container.SoilData
 import edu.ie3.datamodel.models.input.system.EvcsInput
 import edu.ie3.datamodel.models.input.system.LoadInput
 import edu.ie3.datamodel.models.input.system.PvInput
@@ -34,31 +37,25 @@ import edu.ie3.datamodel.models.input.thermal.CylindricalStorageInput
 import edu.ie3.datamodel.models.input.thermal.DomesticHotWaterStorageInput
 import edu.ie3.datamodel.models.input.thermal.ThermalBusInput
 import edu.ie3.datamodel.models.input.thermal.ThermalHouseInput
-import edu.ie3.datamodel.models.result.system.EmResult
-import edu.ie3.datamodel.models.result.system.EvResult
-import edu.ie3.datamodel.models.result.system.EvcsResult
-import edu.ie3.datamodel.models.result.system.FlexOptionsResult
-import edu.ie3.datamodel.models.result.system.PvResult
-import edu.ie3.datamodel.models.result.system.WecResult
+import edu.ie3.datamodel.models.result.system.*
 import edu.ie3.datamodel.models.timeseries.TimeSeries
 import edu.ie3.datamodel.models.timeseries.TimeSeriesEntry
 import edu.ie3.datamodel.models.timeseries.individual.IndividualTimeSeries
 import edu.ie3.datamodel.models.timeseries.individual.TimeBasedValue
 import edu.ie3.datamodel.models.value.EnergyPriceValue
 import edu.ie3.datamodel.models.value.Value
-import edu.ie3.test.common.GridTestData
-import edu.ie3.test.common.SampleJointGrid
-import edu.ie3.test.common.SystemParticipantTestData
-import edu.ie3.test.common.ThermalUnitInputTestData
-import edu.ie3.test.common.TimeSeriesTestData
+import edu.ie3.test.common.*
 import edu.ie3.util.TimeUtil
 import edu.ie3.util.io.FileIOUtils
+import org.locationtech.jts.geom.Coordinate
+import org.locationtech.jts.geom.GeometryFactory
 import spock.lang.Shared
 import spock.lang.Specification
 import tech.units.indriya.quantity.Quantities
 
 import java.nio.file.Path
 import javax.measure.Quantity
+import javax.measure.quantity.Energy
 import javax.measure.quantity.Power
 
 class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
@@ -80,7 +77,7 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     def csvFileSink = new CsvFileSink(testBaseFolderPath)
     def input = [
       "hello, whats up?": "nothing",
-      "okay"            : "that's fine"
+      "okay" : "that's fine"
     ]
 
     when:
@@ -89,7 +86,7 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     then:
     actual == [
       "\"hello, whats up?\"": "nothing",
-      "okay"                : "that's fine"
+      "okay" : "that's fine"
     ]
 
     cleanup:
@@ -100,7 +97,7 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     given:
     def csvFileSink = new CsvFileSink(testBaseFolderPath)
     def input = [
-      "what is \"this\"?"    : "nothing",
+      "what is \"this\"?" : "nothing",
       "\"what is \"this\"?\"": "something"
     ]
 
@@ -124,13 +121,12 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
           new ResultEntityProcessor(EvResult),
           new ResultEntityProcessor(EvcsResult),
           new ResultEntityProcessor(EmResult),
-          new ResultEntityProcessor(FlexOptionsResult),
+          new ResultEntityProcessor(PowerLimitFlexOptionsResult),
+          new ResultEntityProcessor(EnergyBoundariesFlexOptionsResult),
           new InputEntityProcessor(Transformer2WInput),
           new InputEntityProcessor(NodeInput),
           new InputEntityProcessor(EvcsInput),
           new InputEntityProcessor(Transformer2WTypeInput),
-          new InputEntityProcessor(LineGraphicInput),
-          new InputEntityProcessor(NodeGraphicInput),
           new InputEntityProcessor(CylindricalStorageInput),
           new InputEntityProcessor(DomesticHotWaterStorageInput),
           new InputEntityProcessor(ThermalHouseInput),
@@ -138,9 +134,10 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
           new InputEntityProcessor(LineInput),
           new InputEntityProcessor(ThermalBusInput),
           new InputEntityProcessor(LineTypeInput),
+          new InputEntityProcessor(CableTypeInput),
           new InputEntityProcessor(LoadInput),
           new InputEntityProcessor(EmInput)
-        ], [] as Map),
+        ], [:] as Map),
         new FileNamingStrategy(),
         ",")
 
@@ -155,7 +152,11 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     Quantity<Power> pRef = Quantities.getQuantity(5.1, StandardUnits.ACTIVE_POWER_RESULT)
     Quantity<Power> pMin = Quantities.getQuantity(-6, StandardUnits.ACTIVE_POWER_RESULT)
     Quantity<Power> pMax = Quantities.getQuantity(6, StandardUnits.ACTIVE_POWER_RESULT)
-    FlexOptionsResult flexOptionsResult = new FlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, pRef, pMin, pMax)
+    Quantity<Energy> eState = Quantities.getQuantity(0.01, StandardUnits.ENERGY_RESULT)
+    Quantity<Energy> eMin = Quantities.getQuantity(-0.05, StandardUnits.ENERGY_RESULT)
+    Quantity<Energy> eMax = Quantities.getQuantity(0.06, StandardUnits.ENERGY_RESULT)
+    PowerLimitFlexOptionsResult powerLimitFlexOptionsResult = new PowerLimitFlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, pRef, pMin, pMax)
+    EnergyBoundariesFlexOptionsResult energyBoundariesFlexOptionsResult = new EnergyBoundariesFlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, eState, eMin, eMax, pMin, pMax)
 
     when:
     csvFileSink.persistAll([
@@ -163,10 +164,10 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
       wecResult,
       evcsResult,
       emResult,
-      flexOptionsResult,
+      powerLimitFlexOptionsResult,
+      energyBoundariesFlexOptionsResult,
       GridTestData.transformerCtoG,
-      GridTestData.lineGraphicCtoD,
-      GridTestData.nodeGraphicC,
+      GridTestData.lineCtoD,
       ThermalUnitInputTestData.cylindricalStorageInput,
       ThermalUnitInputTestData.domesticHotWaterStorageInput,
       ThermalUnitInputTestData.thermalHouseInput,
@@ -182,17 +183,16 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     testBaseFolderPath.resolve("pv_res.csv").toFile().exists()
     testBaseFolderPath.resolve("evcs_res.csv").toFile().exists()
     testBaseFolderPath.resolve("em_res.csv").toFile().exists()
-    testBaseFolderPath.resolve("flex_options_res.csv").toFile().exists()
+    testBaseFolderPath.resolve("power_limit_flex_options_res.csv").toFile().exists()
+    testBaseFolderPath.resolve("energy_boundaries_flex_options_res.csv").toFile().exists()
     testBaseFolderPath.resolve("transformer_2_w_type_input.csv").toFile().exists()
     testBaseFolderPath.resolve("node_input.csv").toFile().exists()
     testBaseFolderPath.resolve("transformer_2_w_input.csv").toFile().exists()
     testBaseFolderPath.resolve("operator_input.csv").toFile().exists()
     testBaseFolderPath.resolve("cylindrical_storage_input.csv").toFile().exists()
     testBaseFolderPath.resolve("domestic_hot_water_storage_input.csv").toFile().exists()
-    testBaseFolderPath.resolve("line_graphic_input.csv").toFile().exists()
     testBaseFolderPath.resolve("line_input.csv").toFile().exists()
     testBaseFolderPath.resolve("operator_input.csv").toFile().exists()
-    testBaseFolderPath.resolve("node_graphic_input.csv").toFile().exists()
     testBaseFolderPath.resolve("thermal_bus_input.csv").toFile().exists()
     testBaseFolderPath.resolve("thermal_house_input.csv").toFile().exists()
     testBaseFolderPath.resolve("load_input.csv").toFile().exists()
@@ -261,10 +261,9 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
         Quantities.getQuantity(41.01871871948242, DEGREE_GEOM),
         0.8999999761581421,
         1,
-        false,
         Quantities.getQuantity(25d, KILOVOLTAMPERE),
         0.95
-        )
+    )
 
     when:
     csvFileSink.persist(nestedInput)
@@ -296,10 +295,9 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
         Quantities.getQuantity(41.01871871948242, DEGREE_GEOM),
         0.8999999761581421,
         1,
-        false,
         Quantities.getQuantity(25d, KILOVOLTAMPERE),
         0.95
-        )
+    )
 
     when:
     csvFileSink.persistIgnoreNested(nestedInput)
@@ -319,8 +317,8 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     def csvFileSink = new CsvFileSink(
         testBaseFolderPath,
         new ProcessorProvider(
-        ProcessorProvider.allEntityProcessors(),
-        new HashMap<TimeSeriesProcessorKey, TimeSeriesProcessor<TimeSeries<TimeSeriesEntry<Value>, Value, Value>, TimeSeriesEntry<Value>, Value, Value>>()),
+            ProcessorProvider.allEntityProcessors(),
+            new HashMap<TimeSeriesProcessorKey, TimeSeriesProcessor<TimeSeries<TimeSeriesEntry<Value>, Value, Value>, TimeSeriesEntry<Value>, Value, Value>>()),
         new FileNamingStrategy(),
         ",")
 
@@ -342,13 +340,32 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
         new ProcessorProvider(),
         new FileNamingStrategy(),
         ",")
+    def soilType = new SoilType(UUID.randomUUID(), "loam", null, null, null, null)
+    def coordinates = [
+      new Coordinate(0d, 0d),
+      new Coordinate(1d, 0d),
+      new Coordinate(1d, 1d),
+      new Coordinate(0d, 1d),
+      new Coordinate(0d, 0d)
+    ] as Coordinate[]
+    def soilLayer = new SoilLayer(
+        UUID.randomUUID(),
+        new GeometryFactory().createPolygon(coordinates),
+        Quantities.getQuantity(0d, METRE),
+        Quantities.getQuantity(-1d, METRE),
+        soilType.uuid)
+    def grid = SampleJointGrid.grid().copy()
+        .soilData(new SoilData(Set.of(soilType), Set.of(soilLayer)))
+        .build()
 
     when:
-    csvFileSink.persistJointGrid(SampleJointGrid.grid())
+    csvFileSink.persistJointGrid(grid)
+    csvFileSink.shutdown()
 
     then:
     testBaseFolderPath.resolve("line_input.csv").toFile().exists()
     testBaseFolderPath.resolve("line_type_input.csv").toFile().exists()
+    testBaseFolderPath.resolve("cable_type_input.csv").toFile().exists()
     testBaseFolderPath.resolve("load_input.csv").toFile().exists()
     testBaseFolderPath.resolve("node_input.csv").toFile().exists()
     testBaseFolderPath.resolve("operator_input.csv").toFile().exists()
@@ -357,6 +374,9 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     testBaseFolderPath.resolve("storage_type_input.csv").toFile().exists()
     testBaseFolderPath.resolve("transformer_2_w_input.csv").toFile().exists()
     testBaseFolderPath.resolve("transformer_2_w_type_input.csv").toFile().exists()
+    testBaseFolderPath.resolve("em_input.csv").toFile().exists()
+    testBaseFolderPath.resolve("soil_type.csv").toFile().text.contains(soilType.uuid.toString())
+    testBaseFolderPath.resolve("soil_layer.csv").toFile().text.contains(soilLayer.uuid.toString())
 
     cleanup:
     csvFileSink.shutdown()

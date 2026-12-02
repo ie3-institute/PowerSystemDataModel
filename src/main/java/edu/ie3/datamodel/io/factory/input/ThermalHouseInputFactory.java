@@ -5,76 +5,57 @@
 */
 package edu.ie3.datamodel.io.factory.input;
 
+import static edu.ie3.datamodel.models.StandardUnits.*;
+
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.OperationTime;
-import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.input.OperatorInput;
 import edu.ie3.datamodel.models.input.thermal.ThermalBusInput;
 import edu.ie3.datamodel.models.input.thermal.ThermalHouseInput;
 import edu.ie3.util.quantities.interfaces.HeatCapacity;
 import edu.ie3.util.quantities.interfaces.ThermalConductance;
+import java.util.Map;
 import java.util.UUID;
 import javax.measure.quantity.Temperature;
 import tech.units.indriya.ComparableQuantity;
 
-public class ThermalHouseInputFactory
-    extends AssetInputEntityFactory<ThermalHouseInput, ThermalUnitInputEntityData> {
-  private static final String ETH_LOSSES = "ethLosses";
-  private static final String ETH_CAPA = "ethCapa";
-  private static final String TARGET_TEMPERATURE = "targetTemperature";
-  private static final String UPPER_TEMPERATURE_LIMIT = "upperTemperatureLimit";
-  private static final String LOWER_TEMPERATURE_LIMIT = "lowerTemperatureLimit";
-  private static final String HOUSING_TYPE = "housingType";
-  private static final String NUMBER_INHABITANTS = "numberInhabitants";
+public class ThermalHouseInputFactory extends AssetInputEntityFactory<ThermalHouseInput> {
 
-  public ThermalHouseInputFactory() {
-    super(ThermalHouseInput.class);
-  }
+  private final Map<UUID, ThermalBusInput> thermalBuses;
 
-  @Override
-  protected String[] getAdditionalFields() {
-    return new String[] {
-      ETH_LOSSES,
-      ETH_CAPA,
-      TARGET_TEMPERATURE,
-      UPPER_TEMPERATURE_LIMIT,
-      LOWER_TEMPERATURE_LIMIT,
-      HOUSING_TYPE,
-      NUMBER_INHABITANTS
-    };
+  public ThermalHouseInputFactory(
+      Map<UUID, OperatorInput> operators, Map<UUID, ThermalBusInput> thermalBuses) {
+    super(operators, ThermalHouseInput.class);
+    this.thermalBuses = thermalBuses;
   }
 
   @Override
   protected ThermalHouseInput buildModel(
-      ThermalUnitInputEntityData data,
-      UUID uuid,
-      String id,
-      OperatorInput operator,
-      OperationTime operationTime) {
-    final ThermalBusInput busInput = data.getBusInput();
-    final ComparableQuantity<ThermalConductance> ethLosses =
-        data.getQuantity(ETH_LOSSES, StandardUnits.THERMAL_TRANSMISSION);
-    final ComparableQuantity<HeatCapacity> ethCapa =
-        data.getQuantity(ETH_CAPA, StandardUnits.HEAT_CAPACITY);
-    final ComparableQuantity<Temperature> targetTemperature =
-        data.getQuantity(TARGET_TEMPERATURE, StandardUnits.TEMPERATURE);
-    final ComparableQuantity<Temperature> upperTemperatureLimit =
-        data.getQuantity(UPPER_TEMPERATURE_LIMIT, StandardUnits.TEMPERATURE);
-    final ComparableQuantity<Temperature> lowerTemperatureLimit =
-        data.getQuantity(LOWER_TEMPERATURE_LIMIT, StandardUnits.TEMPERATURE);
-    final String housingType = data.getField(HOUSING_TYPE);
-    final double numberInhabitants = data.getDouble(NUMBER_INHABITANTS);
+      FieldMap data, UUID uuid, String id, OperatorInput operator, OperationTime operationTime) {
+    ComparableQuantity<ThermalConductance> ethLosses =
+        data.getQuantity(ETH_LOSSES, THERMAL_TRANSMISSION);
+    ComparableQuantity<HeatCapacity> ethCapa = data.getQuantity(ETH_CAPA, HEAT_CAPACITY);
+    ComparableQuantity<Temperature> targetTemperature =
+        data.getQuantity(TARGET_TEMPERATURE, TEMPERATURE);
+    ComparableQuantity<Temperature> upperTemperatureLimit =
+        data.getQuantity(UPPER_TEMPERATURE_LIMIT, TEMPERATURE);
+    ComparableQuantity<Temperature> lowerTemperatureLimit =
+        data.getQuantity(LOWER_TEMPERATURE_LIMIT, TEMPERATURE);
+    String housingType = data.getField(HOUSING_TYPE);
+    double numberInhabitants = data.getDouble(NUMBER_INHABITANTS);
     return new ThermalHouseInput(
         uuid,
         id,
         operator,
         operationTime,
-        busInput,
+        data.getEntity(THERMAL_BUS, thermalBuses),
         ethLosses,
         ethCapa,
         targetTemperature,
         upperTemperatureLimit,
         lowerTemperatureLimit,
         housingType,
-        numberInhabitants);
+        numberInhabitants,
+        data.additionalInformation());
   }
 }

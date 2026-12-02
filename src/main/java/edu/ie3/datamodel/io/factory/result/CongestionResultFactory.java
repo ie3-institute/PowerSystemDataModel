@@ -9,43 +9,23 @@ import static tech.units.indriya.unit.Units.PERCENT;
 
 import edu.ie3.datamodel.exceptions.FactoryException;
 import edu.ie3.datamodel.exceptions.ParsingException;
-import edu.ie3.datamodel.io.factory.EntityData;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.result.CongestionResult;
 import edu.ie3.datamodel.models.result.CongestionResult.InputModelType;
 import edu.ie3.datamodel.utils.Try;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import javax.measure.quantity.Dimensionless;
 import tech.units.indriya.ComparableQuantity;
 
-public class CongestionResultFactory extends ResultEntityFactory<CongestionResult> {
-  private static final String TYPE = "type";
-  private static final String SUBGRID = "subgrid";
-  private static final String VALUE = "value";
-  private static final String MIN = "min";
-  private static final String MAX = "max";
-
+public class CongestionResultFactory
+    extends ResultEntityFactory<CongestionResult, CongestionResult> {
   public CongestionResultFactory() {
     super(CongestionResult.class);
   }
 
-  public CongestionResultFactory(DateTimeFormatter dateTimeFormatter) {
-    super(dateTimeFormatter, CongestionResult.class);
-  }
-
   @Override
-  protected List<Set<String>> getFields(Class<?> entityClass) {
-    return List.of(newSet(TIME, INPUT_MODEL, TYPE, VALUE, SUBGRID, MIN, MAX));
-  }
-
-  @Override
-  protected CongestionResult buildModel(EntityData data) {
-    ZonedDateTime zdtTime = timeUtil.toZonedDateTime(data.getField(TIME));
-    UUID inputModel = data.getUUID(INPUT_MODEL);
-
+  protected CongestionResult buildModel(FieldMap data, ZonedDateTime time, UUID inputModel) {
     InputModelType type =
         Try.of(() -> InputModelType.parse(data.getField(TYPE)), ParsingException.class)
             .transformF(FactoryException::new)
@@ -57,6 +37,6 @@ public class CongestionResultFactory extends ResultEntityFactory<CongestionResul
     ComparableQuantity<Dimensionless> min = data.getQuantity(MIN, PERCENT);
     ComparableQuantity<Dimensionless> max = data.getQuantity(MAX, PERCENT);
 
-    return new CongestionResult(zdtTime, inputModel, type, subgrid, value, min, max);
+    return new CongestionResult(time, inputModel, type, subgrid, value, min, max);
   }
 }

@@ -18,33 +18,53 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
   /** Accumulated system participant elements */
   protected final SystemParticipants systemParticipants;
 
-  /** Accumulated graphic data entities (node graphics, line graphics) */
-  protected final GraphicElements graphics;
+  /** Accumulated energy management units */
+  protected final EnergyManagementUnits emUnits;
+
+  protected final transient SoilData soilData;
 
   protected GridContainer(
       String gridName,
       RawGridElements rawGrid,
       SystemParticipants systemParticipants,
-      GraphicElements graphics) {
+      EnergyManagementUnits emUnits) {
+    this(gridName, rawGrid, systemParticipants, emUnits, SoilData.empty());
+  }
+
+  protected GridContainer(
+      String gridName,
+      RawGridElements rawGrid,
+      SystemParticipants systemParticipants,
+      EnergyManagementUnits emUnits,
+      SoilData soilData) {
     this.gridName = gridName;
 
     this.rawGrid = rawGrid;
     this.systemParticipants = systemParticipants;
-    this.graphics = graphics;
+    this.emUnits = emUnits;
+    this.soilData = soilData == null ? SoilData.empty() : soilData;
   }
 
   @Override
   public List<UniqueInputEntity> allEntitiesAsList() {
-    List<UniqueInputEntity> allEntities = new LinkedList<>();
-    allEntities.addAll(rawGrid.allEntitiesAsList());
+    List<UniqueInputEntity> allEntities = new LinkedList<>(rawGrid.allEntitiesAsList());
+    rawGrid.getCableDeploymentsByLine().values().stream()
+        .flatMap(Collection::stream)
+        .forEach(allEntities::add);
     allEntities.addAll(systemParticipants.allEntitiesAsList());
-    allEntities.addAll(graphics.allEntitiesAsList());
+    allEntities.addAll(emUnits.allEntitiesAsList());
+    allEntities.addAll(soilData.allEntitiesAsList());
     return Collections.unmodifiableList(allEntities);
+  }
+
+  /** Returns soil data held by this container. */
+  public SoilData getSoilData() {
+    return soilData;
   }
 
   /**
    * @return true, as we are positive people and believe in what we do. Just kidding. Checks are
-   *     made during initialisation.
+   *     made during initialization.
    */
   public String getGridName() {
     return gridName;
@@ -58,8 +78,8 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
     return systemParticipants;
   }
 
-  public GraphicElements getGraphics() {
-    return graphics;
+  public EnergyManagementUnits getEmUnits() {
+    return emUnits;
   }
 
   @Override
@@ -69,12 +89,12 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
     return gridName.equals(that.gridName)
         && rawGrid.equals(that.rawGrid)
         && systemParticipants.equals(that.systemParticipants)
-        && graphics.equals(that.graphics);
+        && emUnits.equals(that.emUnits);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(gridName, rawGrid, systemParticipants, graphics);
+    return Objects.hash(gridName, rawGrid, systemParticipants, emUnits);
   }
 
   @Override
@@ -94,7 +114,8 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
     private String gridName;
     private RawGridElements rawGrid;
     private SystemParticipants systemParticipants;
-    private GraphicElements graphics;
+    private EnergyManagementUnits emUnits;
+    private SoilData soilData;
 
     /**
      * Constructor for {@link GridContainerCopyBuilder}.
@@ -105,7 +126,8 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
       this.gridName = gridContainer.getGridName();
       this.rawGrid = gridContainer.getRawGrid();
       this.systemParticipants = gridContainer.getSystemParticipants();
-      this.graphics = gridContainer.getGraphics();
+      this.emUnits = gridContainer.getEmUnits();
+      this.soilData = gridContainer.getSoilData();
     }
 
     /** Returns grid name */
@@ -123,9 +145,14 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
       return systemParticipants;
     }
 
-    /** Returns {@link GraphicElements} */
-    protected GraphicElements getGraphics() {
-      return graphics;
+    /** Returns {@link EnergyManagementUnits} */
+    public EnergyManagementUnits getEmUnits() {
+      return emUnits;
+    }
+
+    /** Returns soil data */
+    protected SoilData getSoilData() {
+      return soilData;
     }
 
     /**
@@ -162,13 +189,19 @@ public abstract class GridContainer implements InputContainer<UniqueInputEntity>
     }
 
     /**
-     * Method to alter the {@link GraphicElements}.
+     * Method to alter the {@link EnergyManagementUnits}s.
      *
-     * @param graphics altered graphics
+     * @param emUnits altered em units
      * @return this instance of {@link GridContainerCopyBuilder}
      */
-    public B graphics(GraphicElements graphics) {
-      this.graphics = graphics;
+    public B emUnits(EnergyManagementUnits emUnits) {
+      this.emUnits = emUnits;
+      return thisInstance();
+    }
+
+    /** Method to alter soil data. */
+    public B soilData(SoilData soilData) {
+      this.soilData = soilData;
       return thisInstance();
     }
 

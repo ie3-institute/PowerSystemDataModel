@@ -53,8 +53,15 @@ Model of an electric vehicle, that is occasionally connected to the grid via an 
 
    * - cosPhiRated
      -
-     - Rated power factor
+     - Rated power factor for operation with AC
      
+   * - etaCharging
+     - %
+     - Total charging efficiency, including converter efficiency for both AC and DC mode
+
+   * - etaDischarging
+     - %
+     - Total discharging efficiency, including converter efficiency for both AC and DC mode
 ```
 
 ### Entity Model
@@ -79,11 +86,11 @@ Model of an electric vehicle, that is occasionally connected to the grid via an 
 
    * - operator
      -
-     - 
+     - [optional]
 
-   * - operationTime
+   * - operatesFrom/operatesUntil
      -
-     - Timely restriction of operation
+     - Timely restriction of operation [optional]
 
    * - node
      -
@@ -100,7 +107,7 @@ Model of an electric vehicle, that is occasionally connected to the grid via an 
    * - controllingEm
      -
      - UUID reference to an [Energy Management Unit](#em_model) that is controlling
-       this system participant. Field can be empty or missing, if this participant
+       this system participant. Field can be empty, if this participant
        is not controlled.
 
 ```

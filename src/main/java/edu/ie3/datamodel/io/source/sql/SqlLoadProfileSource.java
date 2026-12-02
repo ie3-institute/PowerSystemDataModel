@@ -10,43 +10,34 @@ import static edu.ie3.datamodel.io.source.sql.SqlDataSource.createBaseQueryStrin
 import edu.ie3.datamodel.exceptions.SourceException;
 import edu.ie3.datamodel.exceptions.ValidationException;
 import edu.ie3.datamodel.io.connectors.SqlConnector;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.io.factory.timeseries.LoadProfileFactory;
 import edu.ie3.datamodel.io.naming.DatabaseNamingStrategy;
 import edu.ie3.datamodel.io.naming.timeseries.LoadProfileMetaInformation;
 import edu.ie3.datamodel.io.source.LoadProfileSource;
-import edu.ie3.datamodel.models.profile.LoadProfile;
 import edu.ie3.datamodel.models.timeseries.repetitive.LoadProfileEntry;
 import edu.ie3.datamodel.models.timeseries.repetitive.LoadProfileTimeSeries;
-import edu.ie3.datamodel.models.value.PValue;
 import edu.ie3.datamodel.models.value.Value;
 import edu.ie3.datamodel.models.value.load.LoadValues;
 import edu.ie3.datamodel.utils.TimeSeriesUtils;
+import edu.ie3.datamodel.utils.Try.TrySupplier;
 import java.time.ZonedDateTime;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.measure.quantity.Energy;
 import javax.measure.quantity.Power;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import tech.units.indriya.ComparableQuantity;
 
 /**
  * Sql source for {@link LoadProfileTimeSeries}.
  *
- * @param <P> type of load profile
  * @param <V> type of load values
  */
-public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>>
-    extends LoadProfileSource<P, V> {
-  protected static final Logger log = LoggerFactory.getLogger(SqlTimeSeriesSource.class);
+public class SqlLoadProfileSource<V extends LoadValues> extends LoadProfileSource<V> {
   private final SqlDataSource dataSource;
   private final String tableName;
-
-  private final LoadProfileMetaInformation metaInformation;
-  private final P loadProfile;
 
   // General fields
   private static final String WHERE = " WHERE ";
@@ -64,13 +55,11 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
       SqlDataSource dataSource,
       LoadProfileMetaInformation metaInformation,
       Class<V> entryClass,
-      LoadProfileFactory<P, V> entryFactory) {
-    super(entryClass, entryFactory);
+      LoadProfileFactory<V> entryFactory) {
+    super(metaInformation, entryClass, entryFactory);
     this.dataSource = dataSource;
 
     this.tableName = "load_profiles";
-    this.metaInformation = metaInformation;
-    this.loadProfile = entryFactory.parseProfile(metaInformation.getProfile());
 
     String dbTimeColumnName =
         dataSource.getDbColumnName(entryFactory.getTimeFieldString(), tableName);
@@ -85,7 +74,7 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
       DatabaseNamingStrategy namingStrategy,
       LoadProfileMetaInformation metaInformation,
       Class<V> entryClass,
-      LoadProfileFactory<P, V> entryFactory) {
+      LoadProfileFactory<V> entryFactory) {
     this(
         new SqlDataSource(connector, schemaName, namingStrategy),
         metaInformation,
@@ -95,45 +84,34 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
 
   @Override
   public void validate() throws ValidationException {
-    validate(entryClass, () -> dataSource.getSourceFields(tableName), entryFactory);
+    validate(entryClass, () -> dataSource.getSourceFields(tableName));
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
   @Override
-  public LoadProfileTimeSeries<V> getTimeSeries() {
-    Set<LoadProfileEntry<V>> entries = getEntries(queryFull, ps -> {});
-    return entryFactory.build(metaInformation, entries);
+  public Set<LoadProfileEntry<V>> getEntries() throws SourceException {
+    return getEntries(queryFull, ps -> {});
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time) {
-    return List.of(time.plusMinutes(15));
+  public TrySupplier<TimeSeriesOutputValue, SourceException> getValueSupplier(
+      TimeSeriesInputValue data) {
+    ZonedDateTime time = data.time();
+    return TimeSeriesOutputValue.from(
+        () -> queryForValue(time).map(v -> v.getValue(time, powerProfileKey)));
   }
 
   @Override
-  public Optional<PValue> getValue(ZonedDateTime time) throws SourceException {
-    Set<LoadProfileEntry<V>> entries =
-        getEntries(queryTime, ps -> ps.setInt(1, TimeSeriesUtils.calculateQuarterHourOfDay(time)));
-    if (entries.isEmpty()) return Optional.empty();
-    if (entries.size() > 1) log.warn("Retrieved more than one result value, using the first");
-    return Optional.of(entries.stream().toList().get(0).getValue().getValue(time, loadProfile));
-  }
-
-  @Override
-  public P getLoadProfile() {
-    return loadProfile;
-  }
-
-  @Override
-  public Optional<ComparableQuantity<Power>> getMaxPower() {
+  public Optional<ComparableQuantity<Power>> getMaxPower() throws SourceException {
+    // TODO: Improve this calculation
     return Optional.ofNullable(
-        entryFactory.calculateMaxPower(loadProfile, getEntries(queryFull, ps -> {})));
+        entryFactory.calculateMaxPower(powerProfileKey, getEntries(queryFull, ps -> {})));
   }
 
   @Override
-  public Optional<ComparableQuantity<Energy>> getLoadProfileEnergyScaling() {
-    return Optional.ofNullable(entryFactory.getLoadProfileEnergyScaling(loadProfile));
+  public Optional<ComparableQuantity<Energy>> getProfileEnergyScaling() {
+    return Optional.ofNullable(entryFactory.getLoadProfileEnergyScaling(powerProfileKey));
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -145,12 +123,22 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
    * @param addParams additional parameters
    * @return a set of {@link LoadProfileEntry}
    */
-  private Set<LoadProfileEntry<V>> getEntries(String query, SqlDataSource.AddParams addParams) {
+  private Set<LoadProfileEntry<V>> getEntries(String query, SqlDataSource.AddParams addParams)
+      throws SourceException {
     return dataSource
         .executeQuery(query, addParams)
         .map(this::createEntity)
         .flatMap(Optional::stream)
         .collect(Collectors.toSet());
+  }
+
+  private Optional<LoadValues> queryForValue(ZonedDateTime time) throws SourceException {
+    Set<LoadProfileEntry<V>> entries =
+        getEntries(queryTime, ps -> ps.setInt(1, TimeSeriesUtils.calculateQuarterHourOfDay(time)));
+    if (entries.isEmpty()) return Optional.empty();
+    if (entries.size() > 1) log.warn("Retrieved more than one result value, using the first");
+
+    return entries.stream().findFirst().map(LoadProfileEntry::getValue);
   }
 
   /**
@@ -162,7 +150,7 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
    */
   private Optional<LoadProfileEntry<V>> createEntity(Map<String, String> fieldToValues) {
     fieldToValues.remove("timeSeries");
-    return createEntries(fieldToValues).getData();
+    return entryFactory.get(new FieldMap(fieldToValues)).getData();
   }
 
   /**
@@ -178,7 +166,7 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
         + WHERE
         + LOAD_PROFILE
         + " = '"
-        + loadProfile.getKey()
+        + powerProfileKey.getValue()
         + "'";
   }
 
@@ -197,7 +185,7 @@ public class SqlLoadProfileSource<P extends LoadProfile, V extends LoadValues<P>
         + WHERE
         + LOAD_PROFILE
         + " = '"
-        + loadProfile.getKey()
+        + powerProfileKey.getValue()
         + "' AND "
         + timeColumnName
         + "=?;";

@@ -5,8 +5,9 @@
 */
 package edu.ie3.datamodel.io.source;
 
-import edu.ie3.datamodel.exceptions.*;
-import edu.ie3.datamodel.io.factory.EntityData;
+import edu.ie3.datamodel.exceptions.SourceException;
+import edu.ie3.datamodel.exceptions.ValidationException;
+import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.io.factory.timeseries.TimeSeriesMappingFactory;
 import edu.ie3.datamodel.models.input.InputEntity;
 import edu.ie3.datamodel.models.timeseries.TimeSeries;
@@ -29,7 +30,7 @@ public abstract class TimeSeriesMappingSource extends EntitySource {
 
   @Override
   public void validate() throws ValidationException {
-    validate(MappingEntry.class, this::getSourceFields, mappingFactory);
+    validate(MappingEntry.class, this::getSourceFields);
   }
 
   /**
@@ -39,7 +40,7 @@ public abstract class TimeSeriesMappingSource extends EntitySource {
    */
   public Map<UUID, UUID> getMapping() throws SourceException {
     return Try.scanStream(
-            getMappingSourceData().map(this::createMappingEntry),
+            getMappingSourceData().map(d -> mappingFactory.get(new FieldMap(d))),
             "MappingEntry",
             SourceException::new)
         .transformS(
@@ -69,22 +70,20 @@ public abstract class TimeSeriesMappingSource extends EntitySource {
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-  private Try<MappingEntry, FactoryException> createMappingEntry(
-      Map<String, String> fieldToValues) {
-    EntityData entityData = new EntityData(fieldToValues, MappingEntry.class);
-    return mappingFactory.get(entityData);
-  }
-
-  // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
   /** Class to represent one entry within the asset to time series mapping */
   public static class MappingEntry implements InputEntity {
     private final UUID asset;
     private final UUID timeSeries;
+    private final Map<String, String> additionalInformation = new HashMap<>();
 
     public MappingEntry(UUID asset, UUID timeSeries) {
       this.asset = asset;
       this.timeSeries = timeSeries;
+    }
+
+    public MappingEntry(UUID asset, UUID timeSeries, Map<String, String> additionalInformation) {
+      this(asset, timeSeries);
+      this.additionalInformation.putAll(additionalInformation);
     }
 
     /** Returns the {@link UUID} of the {@link edu.ie3.datamodel.models.input.AssetInput}. */
@@ -95,6 +94,11 @@ public abstract class TimeSeriesMappingSource extends EntitySource {
     /** Returns the {@link UUID} of the {@link TimeSeries}. */
     public UUID getTimeSeries() {
       return timeSeries;
+    }
+
+    @Override
+    public Map<String, String> getAdditionalInformation() {
+      return Collections.unmodifiableMap(additionalInformation);
     }
 
     @Override
