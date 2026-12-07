@@ -17,7 +17,7 @@ class WeatherValueTest extends Specification {
   @Shared
   def coordinate = GeoUtils.DEFAULT_GEOMETRY_FACTORY.createPoint(new Coordinate(7.4116482, 51.4843281))
 
-  private static WeatherValue weatherValue(coordinate, int coordinateId) {
+  private static WeatherValue weatherValue(coordinate, OptionalInt coordinateId) {
     return new WeatherValue(
         coordinate,
         coordinateId,
@@ -48,16 +48,16 @@ class WeatherValueTest extends Specification {
 
     expect:
     withoutId.coordinateId == OptionalInt.empty()
-    weatherValue(coordinate, 193186).coordinateId == OptionalInt.of(193186)
-    weatherValue(coordinate, WeatherValue.UNKNOWN_COORDINATE_ID).coordinateId == OptionalInt.empty()
+    weatherValue(coordinate, OptionalInt.of(193186)).coordinateId == OptionalInt.of(193186)
+    weatherValue(coordinate, OptionalInt.empty()).coordinateId == OptionalInt.empty()
   }
 
   def "The coordinate id of a WeatherValue takes part in equals and hashCode"() {
     given:
-    def first = weatherValue(coordinate, 193186)
-    def second = weatherValue(coordinate, 193186)
-    def other = weatherValue(coordinate, 193187)
-    def unknown = weatherValue(coordinate, WeatherValue.UNKNOWN_COORDINATE_ID)
+    def first = weatherValue(coordinate, OptionalInt.of(193186))
+    def second = weatherValue(coordinate, OptionalInt.of(193186))
+    def other = weatherValue(coordinate, OptionalInt.of(193187))
+    def unknown = weatherValue(coordinate, OptionalInt.empty())
 
     expect:
     first == second

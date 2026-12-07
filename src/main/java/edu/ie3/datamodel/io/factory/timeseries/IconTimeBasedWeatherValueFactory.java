@@ -5,8 +5,6 @@
 */
 package edu.ie3.datamodel.io.factory.timeseries;
 
-import static edu.ie3.datamodel.models.value.WeatherValue.UNKNOWN_COORDINATE_ID;
-
 import edu.ie3.datamodel.io.factory.FieldMap;
 import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.timeseries.individual.TimeBasedValue;
@@ -57,7 +55,7 @@ public class IconTimeBasedWeatherValueFactory extends TimeBasedWeatherValueFacto
     WeatherValue weatherValue =
         new WeatherValue(
             coordinate,
-            tbd.getCoordinateId().orElse(UNKNOWN_COORDINATE_ID),
+            tbd.getCoordinateId(),
             solarIrradianceValue,
             temperatureValue,
             windValue,

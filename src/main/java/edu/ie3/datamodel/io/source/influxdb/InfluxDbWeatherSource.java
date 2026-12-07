@@ -226,7 +226,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
           weatherFactory
               .get(
                   new TimeBasedWeatherValueData(
-                      new FieldMap(flatCaseFields), coordinate, coordinateId))
+                      new FieldMap(flatCaseFields), coordinate, OptionalInt.of(coordinateId)))
               .getData());
     }
 

@@ -137,7 +137,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
         TimeUtil.withDefaults.toZonedDateTime("2020-10-16T12:40:42Z"),
         new WeatherValue(
             defaultCoordinate,
-            5,
+            OptionalInt.of(5),
             new SolarIrradianceValue(
                 Quantities.getQuantity(1.234, SOLAR_IRRADIANCE),
                 Quantities.getQuantity(5.678, SOLAR_IRRADIANCE)

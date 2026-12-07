@@ -20,9 +20,6 @@ public sealed class WeatherValue implements Value {
   /** The coordinate of this weather value set */
   private final Point coordinate;
 
-  /** Default for {@link #coordinateId}, denoting that the id of the coordinate is not known */
-  public static final int UNKNOWN_COORDINATE_ID = Integer.MIN_VALUE;
-
   /**
    * The id of the coordinate of this weather value set, empty if it is not known.
    *
@@ -64,7 +61,7 @@ public sealed class WeatherValue implements Value {
       Optional<GroundTemperatureValue> groundTemperatureLevel2) {
     this(
         coordinate,
-        UNKNOWN_COORDINATE_ID,
+        OptionalInt.empty(),
         solarIrradiance,
         temperature,
         wind,
@@ -77,7 +74,7 @@ public sealed class WeatherValue implements Value {
    * Optional, Optional)}, but additionally retaining the id of the coordinate.
    *
    * @param coordinate of this weather value set
-   * @param coordinateId id of that coordinate ({@link #UNKNOWN_COORDINATE_ID} if unknown)
+   * @param coordinateId id of that coordinate, empty if it is not known
    * @param solarIrradiance values for this coordinate
    * @param temperature values for this coordinate
    * @param wind values for this coordinate
@@ -86,15 +83,14 @@ public sealed class WeatherValue implements Value {
    */
   public WeatherValue(
       Point coordinate,
-      int coordinateId,
+      OptionalInt coordinateId,
       SolarIrradianceValue solarIrradiance,
       TemperatureValue temperature,
       WindValue wind,
       Optional<GroundTemperatureValue> groundTemperatureLevel1,
       Optional<GroundTemperatureValue> groundTemperatureLevel2) {
     this.coordinate = coordinate;
-    this.coordinateId =
-        coordinateId == UNKNOWN_COORDINATE_ID ? OptionalInt.empty() : OptionalInt.of(coordinateId);
+    this.coordinateId = coordinateId;
     this.solarIrradiance = solarIrradiance;
     this.temperature = temperature;
     this.wind = wind;
@@ -126,7 +122,7 @@ public sealed class WeatherValue implements Value {
       Optional<ComparableQuantity<Temperature>> groundTempValTwo) {
     this(
         coordinate,
-        UNKNOWN_COORDINATE_ID,
+        OptionalInt.empty(),
         directSolarIrradiance,
         diffuseSolarIrradiance,
         temperature,
@@ -142,7 +138,7 @@ public sealed class WeatherValue implements Value {
    * of the coordinate.
    *
    * @param coordinate of this weather value set
-   * @param coordinateId id of that coordinate ({@link #UNKNOWN_COORDINATE_ID} if unknown)
+   * @param coordinateId id of that coordinate, empty if it is not known
    * @param directSolarIrradiance Direct sun irradiance for this coordinate (typically in W/m²)
    * @param diffuseSolarIrradiance Diffuse sun irradiance for this coordinate (typically in W/m²)
    * @param temperature for this coordinate (typically in K)
@@ -153,7 +149,7 @@ public sealed class WeatherValue implements Value {
    */
   public WeatherValue(
       Point coordinate,
-      int coordinateId,
+      OptionalInt coordinateId,
       ComparableQuantity<Irradiance> directSolarIrradiance,
       ComparableQuantity<Irradiance> diffuseSolarIrradiance,
       ComparableQuantity<Temperature> temperature,

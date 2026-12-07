@@ -265,7 +265,8 @@ public abstract class WeatherSource extends EntitySource {
     int coordinateId = Integer.parseInt(coordinateValue);
     Point coordinate = idCoordinateSource.getCoordinate(coordinateId);
 
-    return new TimeBasedWeatherValueData(new FieldMap(fieldMap), coordinate, coordinateId);
+    return new TimeBasedWeatherValueData(
+        new FieldMap(fieldMap), coordinate, OptionalInt.of(coordinateId));
   }
 
   /**

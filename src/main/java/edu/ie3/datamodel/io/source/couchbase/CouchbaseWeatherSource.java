@@ -391,7 +391,8 @@ public class CouchbaseWeatherSource extends WeatherSource {
             .collect(
                 Collectors.toMap(Map.Entry::getKey, entry -> String.valueOf(entry.getValue())));
     fieldToValueMap.putIfAbsent("uuid", UUID.randomUUID().toString());
-    return new TimeBasedWeatherValueData(new FieldMap(fieldToValueMap), coordinate, coordinateId);
+    return new TimeBasedWeatherValueData(
+        new FieldMap(fieldToValueMap), coordinate, OptionalInt.of(coordinateId));
   }
 
   /**

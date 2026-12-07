@@ -156,7 +156,7 @@ class CosmoTimeBasedWeatherValueFactoryTest extends Specification {
     ]
 
     when:
-    def withId = factory.buildModel(new TimeBasedWeatherValueData(new FieldMap(parameter), coordinate, 193186))
+    def withId = factory.buildModel(new TimeBasedWeatherValueData(new FieldMap(parameter), coordinate, OptionalInt.of(193186)))
     def withoutId = factory.buildModel(new TimeBasedWeatherValueData(new FieldMap(parameter), coordinate))
 
     then:
