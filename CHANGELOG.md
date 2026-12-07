@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed validation of EV fields [#1818](https://github.com/ie3-institute/PowerSystemDataModel/issues/1818)
 
 ### Changed
+- Write the elements of a `CsvFileSink` class wise and flush once per class [#182](https://github.com/ie3-institute/PowerSystemDataModel/issues/182)
 - Get weather by coordinate id [#265](https://github.com/ie3-institute/PowerSystemDataModel/issues/265)
 - Validate the completeness of the id coordinate source and drop the optionals [#1825](https://github.com/ie3-institute/PowerSystemDataModel/issues/1825)
 
