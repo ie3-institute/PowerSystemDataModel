@@ -55,7 +55,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def expectedTimeBasedValue = new TimeBasedValue(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.WEATHER_VALUE_193186_15H)
 
     when:
-    def optTimeBasedValue = source.getWeather(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
+    def optTimeBasedValue = source.getWeatherByPoint(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     optTimeBasedValue != null
@@ -67,7 +67,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def invalidCoordinate = GeoUtils.buildPoint(89d, 88d)
 
     when:
-    source.getWeather(CosmoWeatherTestData.TIME_15H, invalidCoordinate)
+    source.getWeatherByPoint(CosmoWeatherTestData.TIME_15H, invalidCoordinate)
 
     then:
     def ex = thrown(SourceException)
@@ -93,7 +93,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -110,7 +110,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_16H, CosmoWeatherTestData.TIME_17H)
 
     when:
-    source.getWeather(timeInterval, coordinates)
+    source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     thrown(SourceException)
@@ -136,7 +136,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
 
     then:
     coordinateToTimeSeries.keySet().size() == 3
@@ -151,7 +151,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def expectedFallback = new TimeBasedValue(CosmoWeatherTestData.TIME_17H, CosmoWeatherTestData.WEATHER_VALUE_193186_17H)
 
     when:
-    def result = source.getWeather(futureTime, CosmoWeatherTestData.COORDINATE_193186)
+    def result = source.getWeatherByPoint(futureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     result != null
@@ -163,7 +163,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def timeBeforeAllData = CosmoWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -176,7 +176,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def farFutureTime = CosmoWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -189,7 +189,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def time = CosmoWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2
@@ -208,7 +208,7 @@ class SqlWeatherSourceCosmoIT extends Specification implements TestContainerHelp
     def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
 
     when:
-    source.getWeather(timeInterval, [
+    source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])

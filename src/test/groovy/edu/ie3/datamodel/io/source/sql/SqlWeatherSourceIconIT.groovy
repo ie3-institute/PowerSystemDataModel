@@ -54,7 +54,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
     given:
     def expectedTimeBasedValue = new TimeBasedValue(IconWeatherTestData.TIME_15H, IconWeatherTestData.WEATHER_VALUE_67775_15H)
     when:
-    def optTimeBasedValue = source.getWeather(IconWeatherTestData.TIME_15H, IconWeatherTestData.COORDINATE_67775)
+    def optTimeBasedValue = source.getWeatherByPoint(IconWeatherTestData.TIME_15H, IconWeatherTestData.COORDINATE_67775)
 
     then:
     optTimeBasedValue != null
@@ -80,7 +80,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -104,7 +104,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -118,7 +118,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
     def expectedFallback = new TimeBasedValue(IconWeatherTestData.TIME_17H, IconWeatherTestData.WEATHER_VALUE_67775_17H)
 
     when:
-    def result = source.getWeather(futureTime, IconWeatherTestData.COORDINATE_67775)
+    def result = source.getWeatherByPoint(futureTime, IconWeatherTestData.COORDINATE_67775)
 
     then:
     result != null
@@ -130,7 +130,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
     def timeBeforeAllData = IconWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, IconWeatherTestData.COORDINATE_67775)
+    source.getWeatherByPoint(timeBeforeAllData, IconWeatherTestData.COORDINATE_67775)
 
     then:
     def ex = thrown(NoDataException)
@@ -143,7 +143,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
     def farFutureTime = IconWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, IconWeatherTestData.COORDINATE_67775)
+    source.getWeatherByPoint(farFutureTime, IconWeatherTestData.COORDINATE_67775)
 
     then:
     def ex = thrown(NoDataException)
@@ -158,7 +158,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
     def timeInterval = new ClosedInterval(IconWeatherTestData.TIME_15H, IconWeatherTestData.TIME_17H)
 
     when:
-    source.getWeather(timeInterval, [
+    source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])
@@ -172,7 +172,7 @@ class SqlWeatherSourceIconIT extends Specification implements TestContainerHelpe
     def time = IconWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2

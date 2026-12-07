@@ -62,7 +62,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def expectedTimeBasedValue = new TimeBasedValue(IconWeatherTestData.TIME_15H, IconWeatherTestData.WEATHER_VALUE_67775_15H)
 
     when:
-    def optTimeBasedValue = source.getWeather(IconWeatherTestData.TIME_15H, IconWeatherTestData.COORDINATE_67775)
+    def optTimeBasedValue = source.getWeatherByPoint(IconWeatherTestData.TIME_15H, IconWeatherTestData.COORDINATE_67775)
 
     then:
     optTimeBasedValue != null
@@ -88,7 +88,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
         ] as Set<TimeBasedValue>)
 
     when:
-    def coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    def coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -112,7 +112,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
         ] as Set<TimeBasedValue>)
 
     when:
-    def coordinateToTimeSeries = source.getWeather(timeInterval)
+    def coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -128,21 +128,21 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def timeInterval = new ClosedInterval(IconWeatherTestData.TIME_15H, IconWeatherTestData.TIME_17H)
 
     when: "requesting weather for an invalid coordinate at a specific date"
-    source.getWeather(time, invalidCoordinate)
+    source.getWeatherByPoint(time, invalidCoordinate)
 
     then: "a SourceException is thrown"
     def ex1 = thrown(SourceException)
     ex1.message.contains(invalidCoordinate.toString())
 
     when: "requesting weather for an invalid coordinate in a time interval"
-    source.getWeather(timeInterval, invalidCoordinate)
+    source.getWeatherByPoint(timeInterval, invalidCoordinate)
 
     then: "a SourceException is thrown"
     def ex2 = thrown(SourceException)
     ex2.message.contains(invalidCoordinate.toString())
 
     when: "requesting weather for mixed valid and invalid coordinates"
-    source.getWeather(timeInterval, [
+    source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])
@@ -157,7 +157,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def expectedFallback = new TimeBasedValue(IconWeatherTestData.TIME_17H, IconWeatherTestData.WEATHER_VALUE_67775_17H)
 
     when:
-    def result = source.getWeather(futureTime, IconWeatherTestData.COORDINATE_67775)
+    def result = source.getWeatherByPoint(futureTime, IconWeatherTestData.COORDINATE_67775)
 
     then:
     result != null
@@ -169,7 +169,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def timeBeforeAllData = IconWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, IconWeatherTestData.COORDINATE_67775)
+    source.getWeatherByPoint(timeBeforeAllData, IconWeatherTestData.COORDINATE_67775)
 
     then:
     def ex = thrown(NoDataException)
@@ -182,7 +182,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def farFutureTime = IconWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, IconWeatherTestData.COORDINATE_67775)
+    source.getWeatherByPoint(farFutureTime, IconWeatherTestData.COORDINATE_67775)
 
     then:
     def ex = thrown(NoDataException)
@@ -195,7 +195,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def time = IconWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2
@@ -214,7 +214,7 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     def timeInterval = new ClosedInterval(IconWeatherTestData.TIME_15H, IconWeatherTestData.TIME_17H)
 
     when:
-    source.getWeather(timeInterval, [
+    source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])
