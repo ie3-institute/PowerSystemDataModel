@@ -63,7 +63,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def expectedTimeBasedValue = new TimeBasedValue(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.WEATHER_VALUE_193186_15H)
 
     when:
-    def optTimeBasedValue = source.getWeather(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
+    def optTimeBasedValue = source.getWeatherByPoint(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     optTimeBasedValue != null
@@ -89,7 +89,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -117,7 +117,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
 
     then:
     coordinateToTimeSeries.keySet().size() == 3
@@ -133,7 +133,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def time = CosmoWeatherTestData.TIME_15H
     def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
     when: "requesting weather for an invalid coordinate at a specific date"
-    source.getWeather(time, invalidCoordinate)
+    source.getWeatherByPoint(time, invalidCoordinate)
 
     then: "NoDataException is thrown"
     def ex1 = thrown(NoDataException)
@@ -141,7 +141,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     ex1.message.contains(invalidCoordinate.toString())
 
     when: "requesting weather for an invalid coordinate in a time interval"
-    source.getWeather(timeInterval, invalidCoordinate)
+    source.getWeatherByPoint(timeInterval, invalidCoordinate)
 
     then: "NoDataException is thrown"
     def ex2 = thrown(NoDataException)
@@ -149,7 +149,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     ex2.message.contains(invalidCoordinate.toString())
 
     when: "requesting weather for mixed valid and invalid coordinates"
-    def result = source.getWeather(timeInterval, [
+    def result = source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])
@@ -166,7 +166,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def expectedFallback = new TimeBasedValue(CosmoWeatherTestData.TIME_17H, CosmoWeatherTestData.WEATHER_VALUE_193186_17H)
 
     when:
-    def result = source.getWeather(futureTime, CosmoWeatherTestData.COORDINATE_193186)
+    def result = source.getWeatherByPoint(futureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     result != null
@@ -178,7 +178,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def timeBeforeAllData = CosmoWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -191,7 +191,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def farFutureTime = CosmoWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -204,7 +204,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def time = CosmoWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2
@@ -223,7 +223,7 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
 
     when:
-    def result = source.getWeather(timeInterval, [
+    def result = source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])

@@ -107,13 +107,13 @@ public abstract class WeatherSource extends EntitySource {
   /**
    * Returns the weather for the given time interval, mapped against the coordinate ids.
    *
-   * <p>Preferable over {@link #getWeather(ClosedInterval)}, as matching coordinates relies on the
-   * hash code of {@link Point} and therefore on the exact double values of its coordinates.
+   * <p>Preferable over {@link #getWeatherByPoint(ClosedInterval)}, as matching coordinates relies
+   * on the hash code of {@link Point} and therefore on the exact double values of its coordinates.
    *
    * @param timeInterval the queried time interval
    * @return a map of coordinate id to time series
    */
-  public abstract Map<Integer, IndividualTimeSeries<WeatherValue>> getWeatherById(
+  public abstract Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval) throws SourceException, NoDataException;
 
   /**
@@ -123,16 +123,16 @@ public abstract class WeatherSource extends EntitySource {
    * @param timeInterval the queried time interval
    * @return a map of coordinate to time series
    */
-  public Map<Point, IndividualTimeSeries<WeatherValue>> getWeather(
+  public Map<Point, IndividualTimeSeries<WeatherValue>> getWeatherByPoint(
       ClosedInterval<ZonedDateTime> timeInterval) throws SourceException, NoDataException {
-    return toCoordinateKeys(getWeatherById(timeInterval));
+    return toCoordinateKeys(getWeather(timeInterval));
   }
 
   /**
    * Returns the weather for the given time interval and coordinate ids.
    *
-   * <p>Preferable over {@link #getWeather(ClosedInterval, Collection)}, as matching coordinates
-   * relies on the hash code of {@link Point}.
+   * <p>Preferable over {@link #getWeatherByPoint(ClosedInterval, Collection)}, as matching
+   * coordinates relies on the hash code of {@link Point}.
    *
    * <p>Ids without data are logged and missing from the returned map. If none of the ids has data
    * at all, a {@link NoDataException} is thrown.
@@ -141,7 +141,7 @@ public abstract class WeatherSource extends EntitySource {
    * @param coordinateIds the queried coordinate ids
    * @return a map of coordinate id to time series
    */
-  public abstract Map<Integer, IndividualTimeSeries<WeatherValue>> getWeatherById(
+  public abstract Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval, Collection<Integer> coordinateIds)
       throws SourceException, NoDataException;
 
@@ -153,7 +153,7 @@ public abstract class WeatherSource extends EntitySource {
    * @param coordinates the queried coordinates
    * @return a map of coordinate to time series
    */
-  public Map<Point, IndividualTimeSeries<WeatherValue>> getWeather(
+  public Map<Point, IndividualTimeSeries<WeatherValue>> getWeatherByPoint(
       ClosedInterval<ZonedDateTime> timeInterval, Collection<Point> coordinates)
       throws SourceException, NoDataException {
     if (coordinates.isEmpty())
@@ -177,7 +177,7 @@ public abstract class WeatherSource extends EntitySource {
           "Unable to find coordinate IDs for the following coordinates, skipping: {}",
           unknownCoordinates);
 
-    return toCoordinateKeys(getWeatherById(timeInterval, coordinateIds));
+    return toCoordinateKeys(getWeather(timeInterval, coordinateIds));
   }
 
   /**
@@ -197,8 +197,8 @@ public abstract class WeatherSource extends EntitySource {
    *     exceeds the fallback window, or if no prior data is available at all
    * @throws SourceException if a technical failure prevents reading from the source
    */
-  public abstract TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, Point coordinate)
-      throws SourceException, NoDataException;
+  public abstract TimeBasedValue<WeatherValue> getWeatherByPoint(
+      ZonedDateTime date, Point coordinate) throws SourceException, NoDataException;
 
   /**
    * Returns all time keys after the given timestamp, mapped against the coordinate ids.
@@ -206,7 +206,7 @@ public abstract class WeatherSource extends EntitySource {
    * @param time the timestamp to start from
    * @return a map of coordinate id to time keys
    */
-  public abstract Map<Integer, List<ZonedDateTime>> getTimeKeysAfterById(ZonedDateTime time)
+  public abstract Map<Integer, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time)
       throws SourceException;
 
   /**
@@ -216,9 +216,9 @@ public abstract class WeatherSource extends EntitySource {
    * @param coordinateId the queried coordinate id
    * @return the time keys of that coordinate id
    */
-  public List<ZonedDateTime> getTimeKeysAfterById(ZonedDateTime time, int coordinateId)
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, int coordinateId)
       throws SourceException {
-    return getTimeKeysAfterById(time).getOrDefault(coordinateId, Collections.emptyList());
+    return getTimeKeysAfter(time).getOrDefault(coordinateId, Collections.emptyList());
   }
 
   /**
@@ -227,14 +227,14 @@ public abstract class WeatherSource extends EntitySource {
    * @param time the timestamp to start from
    * @return a map of coordinate to time keys
    */
-  public Map<Point, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time)
+  public Map<Point, List<ZonedDateTime>> getTimeKeysAfterByPoint(ZonedDateTime time)
       throws SourceException {
-    return toCoordinateKeys(getTimeKeysAfterById(time));
+    return toCoordinateKeys(getTimeKeysAfter(time));
   }
 
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
       throws SourceException {
-    return getTimeKeysAfter(time).getOrDefault(coordinate, Collections.emptyList());
+    return getTimeKeysAfterByPoint(time).getOrDefault(coordinate, Collections.emptyList());
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

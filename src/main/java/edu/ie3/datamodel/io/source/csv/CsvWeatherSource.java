@@ -77,7 +77,7 @@ public class CsvWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeatherById(
+  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval) throws NoDataException {
 
     Map<Integer, IndividualTimeSeries<WeatherValue>> result =
@@ -92,7 +92,7 @@ public class CsvWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeatherById(
+  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval, Collection<Integer> coordinateIds)
       throws NoDataException {
 
@@ -114,7 +114,7 @@ public class CsvWeatherSource extends WeatherSource {
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
       throws SourceException, NoDataException {
     Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
 
@@ -145,7 +145,7 @@ public class CsvWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Integer, List<ZonedDateTime>> getTimeKeysAfterById(ZonedDateTime time) {
+  public Map<Integer, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time) {
     return idToTimeSeries.entrySet().stream()
         .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getTimeKeysAfter(time)))
         .entrySet()
@@ -155,18 +155,18 @@ public class CsvWeatherSource extends WeatherSource {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfterById(ZonedDateTime time, int coordinateId) {
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, int coordinateId) {
     IndividualTimeSeries<WeatherValue> series = idToTimeSeries.get(coordinateId);
     if (series == null) return Collections.emptyList();
     return series.getTimeKeysAfter(time);
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
       throws SourceException {
     Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
     if (coordinateId.isEmpty()) return Collections.emptyList();
-    return getTimeKeysAfterById(time, coordinateId.get());
+    return getTimeKeysAfter(time, coordinateId.get());
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

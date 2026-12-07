@@ -64,7 +64,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeatherById(
+  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval) throws SourceException, NoDataException {
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForTimeInterval(timeInterval);
@@ -80,7 +80,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeatherById(
+  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval, Collection<Integer> coordinateIds)
       throws SourceException, NoDataException {
     Map<Integer, IndividualTimeSeries<WeatherValue>> idToTimeSeries = new HashMap<>();
@@ -100,7 +100,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
       throws SourceException, NoDataException {
     Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
     if (coordinateId.isEmpty()) {
@@ -127,7 +127,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Integer, List<ZonedDateTime>> getTimeKeysAfterById(ZonedDateTime time)
+  public Map<Integer, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time)
       throws SourceException {
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForTimeKeysAfter(time);
@@ -148,7 +148,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
       throws SourceException {
     Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
     if (coordinateId.isEmpty()) {
@@ -169,7 +169,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
    * @param coordinate Queried coordinate
    * @return weather data for the specified time and coordinate
    */
-  public IndividualTimeSeries<WeatherValue> getWeather(
+  public IndividualTimeSeries<WeatherValue> getWeatherByPoint(
       ClosedInterval<ZonedDateTime> timeInterval, Point coordinate)
       throws SourceException, NoDataException {
     Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
