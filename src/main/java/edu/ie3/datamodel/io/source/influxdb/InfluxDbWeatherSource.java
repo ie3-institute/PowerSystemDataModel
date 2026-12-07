@@ -218,7 +218,8 @@ public class InfluxDbWeatherSource extends WeatherSource {
           idCoordinateSource
               .getCoordinate(coordinateId)
               .map(point ->
-                  new TimeBasedWeatherValueData(new FieldMap(flatCaseFields), point, coordinateId))
+                  new TimeBasedWeatherValueData(
+                      new FieldMap(flatCaseFields), point, OptionalInt.of(coordinateId)))
               .map(weatherFactory::get)
               .flatMap(Try::getData));
     }

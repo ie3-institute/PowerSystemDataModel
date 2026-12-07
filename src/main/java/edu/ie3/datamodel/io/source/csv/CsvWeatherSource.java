@@ -316,7 +316,8 @@ public class CsvWeatherSource extends WeatherSource {
 
           /* Build factory data */
           TimeBasedWeatherValueData factoryData =
-              new TimeBasedWeatherValueData(new FieldMap(fieldToValues), coordinate, coordinateId);
+              new TimeBasedWeatherValueData(
+                  new FieldMap(fieldToValues), coordinate, OptionalInt.of(coordinateId));
           return weatherFactory.get(factoryData).getData();
         })
         .orElseGet(() -> {

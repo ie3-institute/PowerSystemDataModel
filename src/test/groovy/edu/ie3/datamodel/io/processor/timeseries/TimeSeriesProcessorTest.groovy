@@ -168,7 +168,7 @@ class TimeSeriesProcessorTest extends Specification implements TimeSeriesTestDat
     TimeSeriesProcessor<IndividualTimeSeries, TimeBasedValue, WeatherValue, WeatherValue> processor = new TimeSeriesProcessor<>(IndividualTimeSeries, TimeBasedValue, WeatherValue)
     def valueWithId = new WeatherValue(
         defaultLocation,
-        42,
+        OptionalInt.of(42),
         new SolarIrradianceValue(Quantities.getQuantity(5d, StandardUnits.SOLAR_IRRADIANCE), Quantities.getQuantity(10d, StandardUnits.SOLAR_IRRADIANCE)),
         new TemperatureValue(Quantities.getQuantity(5d, StandardUnits.TEMPERATURE)),
         new WindValue(Quantities.getQuantity(5d, StandardUnits.WIND_DIRECTION), Quantities.getQuantity(10d, StandardUnits.WIND_VELOCITY)),

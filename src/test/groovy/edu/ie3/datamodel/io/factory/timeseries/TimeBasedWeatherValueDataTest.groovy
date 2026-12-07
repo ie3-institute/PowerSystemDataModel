@@ -38,8 +38,8 @@ class TimeBasedWeatherValueDataTest extends Specification {
     given:
     def fields = new FieldMap(["foo": "bar"])
     def point = new GeometryFactory().createPoint(new Coordinate(1, 2))
-    def data1 = new TimeBasedWeatherValueData(fields, point, 1)
-    def data2 = new TimeBasedWeatherValueData(fields, point, 2)
+    def data1 = new TimeBasedWeatherValueData(fields, point, OptionalInt.of(1))
+    def data2 = new TimeBasedWeatherValueData(fields, point, OptionalInt.of(2))
     def withoutId = new TimeBasedWeatherValueData(fields, point)
 
     expect:

@@ -257,7 +257,8 @@ public abstract class WeatherSource extends EntitySource {
       return Optional.empty();
     }
     return Optional.of(
-        new TimeBasedWeatherValueData(new FieldMap(fieldMap), coordinate.get(), coordinateId));
+        new TimeBasedWeatherValueData(
+            new FieldMap(fieldMap), coordinate.get(), OptionalInt.of(coordinateId)));
   }
 
   /**
