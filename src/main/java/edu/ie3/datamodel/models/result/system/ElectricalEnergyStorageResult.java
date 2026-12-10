@@ -5,31 +5,28 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
-import edu.ie3.datamodel.models.StandardUnits;
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.energy.Power;
 
 /** Represents everything, that is capable of storing electric energy */
 public abstract class ElectricalEnergyStorageResult extends SystemParticipantResult {
 
   /** State of Charge (SoC) in % */
-  private final ComparableQuantity<Dimensionless> soc;
+  private final Dimensionless soc;
 
   protected ElectricalEnergyStorageResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q,
-      ComparableQuantity<Dimensionless> soc) {
+      ZonedDateTime time, UUID inputModel, Power p, ReactivePower q, Dimensionless soc) {
     super(time, inputModel, p, q);
-    this.soc = soc.to(StandardUnits.SOC);
+    this.soc = soc;
   }
 
-  public ComparableQuantity<Dimensionless> getSoc() {
+  public Dimensionless getSoc() {
     return soc;
   }
 
@@ -60,5 +57,10 @@ public abstract class ElectricalEnergyStorageResult extends SystemParticipantRes
         + "soc="
         + soc
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add("soc", soc.toPercent());
   }
 }
