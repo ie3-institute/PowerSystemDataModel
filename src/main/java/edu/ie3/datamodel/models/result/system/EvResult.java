@@ -5,11 +5,11 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.energy.Power;
 
 /** Represents calculation results of a {@link edu.ie3.datamodel.models.input.system.EvInput} */
 public class EvResult extends ElectricalEnergyStorageResult {
@@ -24,11 +24,7 @@ public class EvResult extends ElectricalEnergyStorageResult {
    * @param soc the current state of charge of the electric vehicle
    */
   public EvResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q,
-      ComparableQuantity<Dimensionless> soc) {
+      ZonedDateTime time, UUID inputModel, Power p, ReactivePower q, Dimensionless soc) {
     super(time, inputModel, p, q, soc);
   }
 

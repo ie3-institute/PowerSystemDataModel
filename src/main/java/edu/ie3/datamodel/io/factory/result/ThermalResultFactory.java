@@ -7,18 +7,20 @@ package edu.ie3.datamodel.io.factory.result;
 
 import edu.ie3.datamodel.exceptions.FactoryException;
 import edu.ie3.datamodel.io.factory.FieldMap;
-import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.result.thermal.CylindricalStorageResult;
 import edu.ie3.datamodel.models.result.thermal.DomesticHotWaterStorageResult;
 import edu.ie3.datamodel.models.result.thermal.ThermalHouseResult;
 import edu.ie3.datamodel.models.result.thermal.ThermalUnitResult;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import javax.measure.quantity.Energy;
-import javax.measure.quantity.Power;
-import javax.measure.quantity.Temperature;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.Percent;
+import squants.energy.Energy;
+import squants.energy.MegawattHours;
+import squants.energy.Megawatts;
+import squants.energy.Power;
+import squants.thermal.Celsius;
+import squants.thermal.Temperature;
 
 public class ThermalResultFactory<R extends ThermalUnitResult>
     extends ResultEntityFactory<ThermalUnitResult, R> {
@@ -38,27 +40,22 @@ public class ThermalResultFactory<R extends ThermalUnitResult>
   @Override
   @SuppressWarnings("unchecked")
   protected R buildModel(FieldMap data, ZonedDateTime time, UUID inputModel) {
-    ComparableQuantity<Power> qDotQuantity = data.getQuantity(Q_DOT, StandardUnits.HEAT_DEMAND);
+    Power qDotQuantity = data.getQuantity(Q_DOT, Megawatts::apply);
 
     if (targetClass.equals(ThermalHouseResult.class)) {
-      ComparableQuantity<Temperature> indoorTemperature =
-          data.getQuantity(INDOOR_TEMPERATURE, StandardUnits.TEMPERATURE);
+      Temperature indoorTemperature = data.getQuantity(INDOOR_TEMPERATURE, Celsius::apply);
 
       return (R) new ThermalHouseResult(time, inputModel, qDotQuantity, indoorTemperature);
     } else if (targetClass.equals(CylindricalStorageResult.class)) {
-      ComparableQuantity<Energy> energyQuantity =
-          data.getQuantity(ENERGY, StandardUnits.ENERGY_RESULT);
-      ComparableQuantity<Dimensionless> fillLevelQuantity =
-          data.getQuantity(FILL_LEVEL, StandardUnits.FILL_LEVEL);
+      Energy energyQuantity = data.getQuantity(ENERGY, MegawattHours::apply);
+      Dimensionless fillLevelQuantity = data.getQuantity(FILL_LEVEL, Percent::apply);
 
       return (R)
           new CylindricalStorageResult(
               time, inputModel, energyQuantity, qDotQuantity, fillLevelQuantity);
     } else if (targetClass.equals(DomesticHotWaterStorageResult.class)) {
-      ComparableQuantity<Energy> energyQuantity =
-          data.getQuantity(ENERGY, StandardUnits.ENERGY_RESULT);
-      ComparableQuantity<Dimensionless> fillLevelQuantity =
-          data.getQuantity(FILL_LEVEL, StandardUnits.FILL_LEVEL);
+      Energy energyQuantity = data.getQuantity(ENERGY, MegawattHours::apply);
+      Dimensionless fillLevelQuantity = data.getQuantity(FILL_LEVEL, Percent::apply);
 
       return (R)
           new DomesticHotWaterStorageResult(

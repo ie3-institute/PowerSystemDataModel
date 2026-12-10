@@ -5,12 +5,15 @@
 */
 package edu.ie3.datamodel.models.result.connector;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.TAP_POS;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Angle;
-import javax.measure.quantity.ElectricCurrent;
-import tech.units.indriya.ComparableQuantity;
+import squants.electro.ElectricCurrent;
+import squants.space.Angle;
 
 /**
  * Abstract class that adds a tap changer position attribute to the {@link ConnectorResult} which
@@ -35,10 +38,10 @@ public abstract class TransformerResult extends ConnectorResult {
   protected TransformerResult(
       ZonedDateTime time,
       UUID inputModel,
-      ComparableQuantity<ElectricCurrent> iAMag,
-      ComparableQuantity<Angle> iAAng,
-      ComparableQuantity<ElectricCurrent> iBMag,
-      ComparableQuantity<Angle> iBAng,
+      ElectricCurrent iAMag,
+      Angle iAAng,
+      ElectricCurrent iBMag,
+      Angle iBAng,
       int tapPos) {
     super(time, inputModel, iAMag, iAAng, iBMag, iBAng);
     this.tapPos = tapPos;
@@ -84,5 +87,10 @@ public abstract class TransformerResult extends ConnectorResult {
         + ", tapPos="
         + tapPos
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(TAP_POS, tapPos);
   }
 }

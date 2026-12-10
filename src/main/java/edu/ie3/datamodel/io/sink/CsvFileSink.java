@@ -12,6 +12,7 @@ import edu.ie3.datamodel.io.csv.CsvFileDefinition;
 import edu.ie3.datamodel.io.extractor.Extractor;
 import edu.ie3.datamodel.io.extractor.NestedEntity;
 import edu.ie3.datamodel.io.naming.FileNamingStrategy;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.io.processor.ProcessorProvider;
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessorKey;
 import edu.ie3.datamodel.models.Entity;
@@ -209,35 +210,45 @@ public class CsvFileSink implements InputDataSink, OutputDataSink {
    * @param entities the entities to write
    */
   private void writeAll(Class<? extends Entity> clz, List<? extends Entity> entities) {
-    List<Map<String, String>> entityFieldData = new ArrayList<>(entities.size());
+    List<EntityMap> entityMaps = new ArrayList<>(entities.size());
 
-    for (Entity entity : entities) {
-      try {
-        entityFieldData.add(
-            processorProvider.handleEntity(entity).map(this::csvEntityFieldData).getOrThrow());
-      } catch (ProcessorProviderException e) {
-        log.error("Cannot persist provided entity '{}'. Exception: {}", clz.getSimpleName(), e);
+    if (ResultEntity.class.isAssignableFrom(clz)) {
+      for (Entity entity : entities) {
+        try {
+          entityMaps.add(entity.asMap());
+        } catch (EntityProcessorException e) {
+          log.error("Cannot persist provided entity '{}'. Exception: {}", clz.getSimpleName(), e);
+        }
+      }
+    } else {
+      for (Entity entity : entities) {
+        try {
+          entityMaps.add(
+              new EntityMap(
+                  processorProvider
+                      .handleEntity(entity)
+                      .map(this::csvEntityFieldData)
+                      .getOrThrow()));
+        } catch (ProcessorProviderException e) {
+          log.error("Cannot persist provided entity '{}'. Exception: {}", clz.getSimpleName(), e);
+        }
       }
     }
 
-    if (entityFieldData.isEmpty()) return;
+    if (entityMaps.isEmpty()) return;
 
     try {
-      String[] headerElements = processorProvider.getHeaderElements(clz);
+      String[] headerElements = entityMaps.getFirst().getHeader();
       BufferedCsvWriter writer =
           connector.getOrInitWriter(
               clz, new CsvFileDefinition(clz, headerElements, csvSep, fileNamingStrategy));
-      writer.write(entityFieldData);
-    } catch (ProcessorProviderException e) {
-      log.error(
-          "Exception occurred during receiving of header elements. Cannot write these elements.",
-          e);
+      for (EntityMap map : entityMaps) {
+        writer.write(map.getValues());
+      }
     } catch (ConnectorException | FileException e) {
       log.error("Exception occurred during retrieval of writer. Cannot write these elements.", e);
     } catch (IOException e) {
       log.error("Exception occurred during writing of these elements.", e);
-    } catch (SinkException e) {
-      log.error("Cannot persist provided entities of '{}'. Exception: {}", clz.getSimpleName(), e);
     }
   }
 
@@ -380,7 +391,7 @@ public class CsvFileSink implements InputDataSink, OutputDataSink {
   }
 
   /**
-   * Writes a entity into the corresponding CSV file. Does <b>not</b> include any nested entities.
+   * Writes an entity into the corresponding CSV file. Does <b>not</b> include any nested entities.
    * The header names for the fields will be determined by the given {@link ProcessorProvider}.
    *
    * @param entity the entity to write
@@ -388,26 +399,29 @@ public class CsvFileSink implements InputDataSink, OutputDataSink {
    */
   private <C extends Entity> void write(C entity) {
     try {
-      LinkedHashMap<String, String> entityFieldData =
-          processorProvider.handleEntity(entity).map(this::csvEntityFieldData).getOrThrow();
-      String[] headerElements = processorProvider.getHeaderElements(entity.getClass());
+      EntityMap entityMap;
+
+      if (entity instanceof ResultEntity) {
+        entityMap = entity.asMap();
+      } else {
+        entityMap =
+            new EntityMap(
+                processorProvider.handleEntity(entity).map(this::csvEntityFieldData).getOrThrow());
+      }
+
+      String[] headerElements = entityMap.getHeader();
       BufferedCsvWriter writer =
           connector.getOrInitWriter(
               entity.getClass(),
               new CsvFileDefinition(entity.getClass(), headerElements, csvSep, fileNamingStrategy));
-      writer.write(entityFieldData);
-    } catch (ProcessorProviderException e) {
+      writer.write(entityMap.getValues());
+    } catch (ProcessorProviderException | EntityProcessorException e) {
       log.error(
           "Exception occurred during receiving of header elements. Cannot write this element.", e);
     } catch (ConnectorException | FileException e) {
       log.error("Exception occurred during retrieval of writer. Cannot write this element.", e);
     } catch (IOException e) {
       log.error("Exception occurred during writing of this element. Cannot write this element.", e);
-    } catch (SinkException e) {
-      log.error(
-          "Cannot persist provided entity '{}'. Exception: {}",
-          entity.getClass().getSimpleName(),
-          e);
     }
   }
 

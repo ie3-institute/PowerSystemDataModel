@@ -14,8 +14,10 @@ import edu.ie3.datamodel.models.result.system.*
 import edu.ie3.datamodel.utils.CollectionUtils
 import edu.ie3.datamodel.utils.Try
 import edu.ie3.test.helper.FactoryTestHelper
+import edu.ie3.util.quantities.energy.Megavars
 import spock.lang.Specification
-import tech.units.indriya.unit.Units
+import squants.Percent
+import squants.energy.Megawatts
 
 class SystemParticipantResultFactoryTest extends Specification implements FactoryTestHelper {
 
@@ -73,23 +75,23 @@ class SystemParticipantResultFactoryTest extends Specification implements Factor
     }
 
     if (modelClass == EvResult) {
-      (((EvResult) result.data.get()).soc == getQuant(parameter["soc"], Units.PERCENT))
+      (((EvResult) result.data.get()).soc == getQuant(parameter["soc"], Percent::apply))
     }
 
     if (modelClass == StorageResult) {
-      (((StorageResult) result.data.get()).soc == getQuant(parameter["soc"], Units.PERCENT))
+      (((StorageResult) result.data.get()).soc == getQuant(parameter["soc"], Percent::apply))
     }
 
     if (modelClass == HpResult) {
-      assert(((HpResult) result.data.get()).getqDot() == getQuant(parameter["qDot"], StandardUnits.Q_DOT_RESULT))
+      assert(((HpResult) result.data.get()).getqDot() == getQuant(parameter["qDot"], Megawatts::apply))
     }
 
     if (modelClass == AcResult) {
-      assert(((AcResult) result.data.get()).getqDot() == getQuant(parameter["qDot"], StandardUnits.Q_DOT_RESULT))
+      assert(((AcResult) result.data.get()).getqDot() == getQuant(parameter["qDot"], Megawatts::apply))
     }
 
     if (modelClass == ChpResult) {
-      assert(((ChpResult) result.data.get()).getqDot() == getQuant(parameter["qDot"], StandardUnits.Q_DOT_RESULT))
+      assert(((ChpResult) result.data.get()).getqDot() == getQuant(parameter["qDot"], Megawatts::apply))
     }
 
     where:
@@ -125,9 +127,9 @@ class SystemParticipantResultFactoryTest extends Specification implements Factor
     result.success
     result.data.get().getClass() == StorageResult
     ((StorageResult) result.data.get()).with {
-      p == getQuant(parameter["p"], StandardUnits.ACTIVE_POWER_RESULT)
-      q == getQuant(parameter["q"], StandardUnits.REACTIVE_POWER_RESULT)
-      soc == getQuant(parameter["soc"], Units.PERCENT)
+      p == getQuant(parameter["p"], Megawatts::apply)
+      q == getQuant(parameter["q"], Megavars::apply)
+      soc == getQuant(parameter["soc"], Percent::apply)
       time == TIME_UTIL.toZonedDateTime(parameter["time"])
       inputModel == UUID.fromString(parameter["inputModel"])
     }
