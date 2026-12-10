@@ -14,6 +14,7 @@ import edu.ie3.datamodel.models.Entity;
 import edu.ie3.datamodel.models.input.AssetTypeInput;
 import edu.ie3.datamodel.models.voltagelevels.GermanVoltageLevelUtils;
 import edu.ie3.datamodel.models.voltagelevels.VoltageLevel;
+import edu.ie3.datamodel.utils.SquantsFcn;
 import java.util.*;
 import java.util.function.Function;
 import javax.measure.Quantity;
@@ -274,6 +275,21 @@ public class FieldMap {
               field, fieldValue),
           iae);
     }
+  }
+
+  /**
+   * Parses and returns a quantity from field value of given field name. Throws {@link
+   * FactoryException} if field does not exist or parsing fails.
+   *
+   * <p>Note: This method removes the field from the map.
+   *
+   * @param field field name
+   * @param fcn that creates the quantity
+   * @return Quantity of given field with given unit
+   * @param <Q> unit type parameter
+   */
+  public <Q extends squants.Quantity<Q>> Q getQuantity(String field, SquantsFcn<Q> fcn) {
+    return fcn.apply(getDouble(field));
   }
 
   /**

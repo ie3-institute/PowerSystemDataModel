@@ -5,13 +5,15 @@
 */
 package edu.ie3.datamodel.models.result.thermal;
 
-import edu.ie3.datamodel.models.StandardUnits;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.Q_DOT;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.result.ResultEntity;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /** Representation of a result with regard to a thermal unit */
 public abstract class ThermalUnitResult extends ResultEntity {
@@ -20,7 +22,7 @@ public abstract class ThermalUnitResult extends ResultEntity {
    * Average thermal power flowing into the thermal unit (+: Power flowing into unit, -: Power
    * flowing from unit)
    */
-  private ComparableQuantity<Power> qDot;
+  private Power qDot;
 
   /**
    * Constructor for the thermal result with
@@ -29,17 +31,17 @@ public abstract class ThermalUnitResult extends ResultEntity {
    * @param inputModel The input model's UUID, the result is related to
    * @param qDot Average thermal power exchanged with the unit
    */
-  protected ThermalUnitResult(ZonedDateTime time, UUID inputModel, ComparableQuantity<Power> qDot) {
+  protected ThermalUnitResult(ZonedDateTime time, UUID inputModel, Power qDot) {
     super(time, inputModel);
     this.qDot = qDot;
   }
 
-  public ComparableQuantity<Power> getqDot() {
+  public Power getqDot() {
     return qDot;
   }
 
-  public void setqDot(ComparableQuantity<Power> qDot) {
-    this.qDot = qDot.to(StandardUnits.HEAT_DEMAND);
+  public void setqDot(Power qDot) {
+    this.qDot = qDot;
   }
 
   @Override
@@ -66,5 +68,10 @@ public abstract class ThermalUnitResult extends ResultEntity {
         + ", qDot="
         + qDot
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(Q_DOT, qDot.toMegawatts());
   }
 }

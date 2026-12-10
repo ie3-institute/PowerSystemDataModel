@@ -5,21 +5,24 @@
 */
 package edu.ie3.datamodel.models.result;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.*;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
 import edu.ie3.datamodel.exceptions.ParsingException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
 
 public class CongestionResult extends ResultEntity {
   /** Values */
-  private final Integer subgrid;
+  private final int subgrid;
 
   private final InputModelType type;
-  private final ComparableQuantity<Dimensionless> value;
-  private final ComparableQuantity<Dimensionless> min;
-  private final ComparableQuantity<Dimensionless> max;
+  private final Dimensionless value;
+  private final Dimensionless min;
+  private final Dimensionless max;
 
   /**
    * Standard constructor which includes auto generation of the resulting output models uuid.
@@ -37,9 +40,9 @@ public class CongestionResult extends ResultEntity {
       UUID inputModel,
       InputModelType type,
       int subgrid,
-      ComparableQuantity<Dimensionless> value,
-      ComparableQuantity<Dimensionless> min,
-      ComparableQuantity<Dimensionless> max) {
+      Dimensionless value,
+      Dimensionless min,
+      Dimensionless max) {
     super(time, inputModel);
     this.type = type;
     this.subgrid = subgrid;
@@ -56,15 +59,15 @@ public class CongestionResult extends ResultEntity {
     return subgrid;
   }
 
-  public ComparableQuantity<Dimensionless> getValue() {
+  public Dimensionless getValue() {
     return value;
   }
 
-  public ComparableQuantity<Dimensionless> getMin() {
+  public Dimensionless getMin() {
     return min;
   }
 
-  public ComparableQuantity<Dimensionless> getMax() {
+  public Dimensionless getMax() {
     return max;
   }
 
@@ -106,16 +109,26 @@ public class CongestionResult extends ResultEntity {
         + '}';
   }
 
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap()
+        .add(SUBGRID, subgrid)
+        .add(TYPE, type.value)
+        .add(VALUE, value.toPercent())
+        .add(MIN, min.toPercent())
+        .add(MAX, max.toPercent());
+  }
+
   public enum InputModelType {
     NODE("node"),
     LINE("line"),
     TRANSFORMER_2W("transformer_2w"),
     TRANSFORMER_3W("transformer_3w");
 
-    public final String type;
+    public final String value;
 
-    InputModelType(String type) {
-      this.type = type;
+    InputModelType(String value) {
+      this.value = value;
     }
 
     public static InputModelType parse(String inputModelType) throws ParsingException {

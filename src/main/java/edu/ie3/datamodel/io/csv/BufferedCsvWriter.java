@@ -74,6 +74,17 @@ public class BufferedCsvWriter extends BufferedWriter {
   /**
    * Actually persisting the provided entity field data
    *
+   * @param entityFieldData entries to write to the line of the file
+   * @throws IOException If writing has failed
+   */
+  public synchronized void write(String[] entityFieldData) throws IOException {
+    writeOneLine(entityFieldData);
+    flush();
+  }
+
+  /**
+   * Actually persisting the provided entity field data
+   *
    * @param entityFieldData a mapping of an entity instance fields to their values
    * @throws IOException If writing has failed
    * @throws SinkException If the data does not meet the pre-defined headline

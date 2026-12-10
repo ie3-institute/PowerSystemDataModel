@@ -49,9 +49,7 @@ public class InfluxDbSink implements OutputDataSink {
     this.connector = connector;
     this.entityPersistenceNamingStrategy = entityPersistenceNamingStrategy;
     this.processorProvider =
-        new ProcessorProvider(
-            ProcessorProvider.allResultEntityProcessors(),
-            ProcessorProvider.allTimeSeriesProcessors());
+        new ProcessorProvider(Collections.emptyList(), ProcessorProvider.allTimeSeriesProcessors());
   }
 
   /**
@@ -128,16 +126,18 @@ public class InfluxDbSink implements OutputDataSink {
    */
   private Point transformToPoint(ResultEntity entity, String measurementName)
       throws ProcessorProviderException {
-
-    LinkedHashMap<String, String> entityFieldData =
-        processorProvider.handleEntity(entity).getOrThrow();
-    entityFieldData.remove(FIELD_NAME_TIME);
-    return Point.measurement(transformToMeasurementName(measurementName))
-        .time(entity.getTime().toInstant().toEpochMilli(), TimeUnit.MILLISECONDS)
-        .tag("input_model", entityFieldData.remove(FIELD_NAME_INPUT))
-        .tag("scenario", connector.getScenarioName())
-        .fields(Collections.unmodifiableMap(entityFieldData))
-        .build();
+    try {
+      SequencedMap<String, String> entityFieldData = entity.asMap().get();
+      entityFieldData.remove(FIELD_NAME_TIME);
+      return Point.measurement(transformToMeasurementName(measurementName))
+          .time(entity.getTime().toInstant().toEpochMilli(), TimeUnit.MILLISECONDS)
+          .tag("input_model", entityFieldData.remove(FIELD_NAME_INPUT))
+          .tag("scenario", connector.getScenarioName())
+          .fields(Collections.unmodifiableMap(entityFieldData))
+          .build();
+    } catch (EntityProcessorException e) {
+      throw new ProcessorProviderException(e);
+    }
   }
 
   /**
