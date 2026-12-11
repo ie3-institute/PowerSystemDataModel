@@ -41,7 +41,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def expectedTimeBasedValue = new TimeBasedValue(IconWeatherTestData.TIME_15H, IconWeatherTestData.WEATHER_VALUE_67775_15H)
 
     when:
-    def optTimeBasedValue = source.getWeather(IconWeatherTestData.TIME_15H, IconWeatherTestData.COORDINATE_67775)
+    def optTimeBasedValue = source.getWeatherByPoint(IconWeatherTestData.TIME_15H, IconWeatherTestData.COORDINATE_67775)
 
     then:
     optTimeBasedValue != null
@@ -67,7 +67,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -92,7 +92,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -291,7 +291,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def time = IconWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2
@@ -308,7 +308,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def unknownCoordinate = GeoUtils.DEFAULT_GEOMETRY_FACTORY.createPoint(new Coordinate(0.0, 0.0))
 
     when:
-    source.getWeather(IconWeatherTestData.TIME_15H, unknownCoordinate)
+    source.getWeatherByPoint(IconWeatherTestData.TIME_15H, unknownCoordinate)
 
     then:
     def ex = thrown(NoDataException)
@@ -322,7 +322,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def expectedFallback = new TimeBasedValue(IconWeatherTestData.TIME_17H, IconWeatherTestData.WEATHER_VALUE_67775_17H)
 
     when:
-    def result = source.getWeather(futureTime, IconWeatherTestData.COORDINATE_67775)
+    def result = source.getWeatherByPoint(futureTime, IconWeatherTestData.COORDINATE_67775)
 
     then:
     result != null
@@ -334,7 +334,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def timeBeforeAllData = IconWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, IconWeatherTestData.COORDINATE_67775)
+    source.getWeatherByPoint(timeBeforeAllData, IconWeatherTestData.COORDINATE_67775)
 
     then:
     def ex = thrown(NoDataException)
@@ -347,7 +347,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def farFutureTime = IconWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, IconWeatherTestData.COORDINATE_67775)
+    source.getWeatherByPoint(farFutureTime, IconWeatherTestData.COORDINATE_67775)
 
     then:
     def ex = thrown(NoDataException)
@@ -368,7 +368,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def timeInterval = new ClosedInterval(IconWeatherTestData.TIME_15H, IconWeatherTestData.TIME_17H)
 
     when:
-    def result = partialSource.getWeather(timeInterval, [
+    def result = partialSource.getWeatherByPoint(timeInterval, [
       IconWeatherTestData.COORDINATE_67775,
       phantomPoint
     ])
@@ -384,7 +384,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def time = IconWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time, IconWeatherTestData.COORDINATE_67775)
+    def actual = source.getTimeKeysAfterByPoint(time, IconWeatherTestData.COORDINATE_67775)
 
     then:
     actual == [
@@ -400,7 +400,7 @@ class CsvWeatherSourceIconTest extends Specification implements CsvTestDataMeta 
     def timeInterval = new ClosedInterval(IconWeatherTestData.TIME_15H, IconWeatherTestData.TIME_17H)
 
     when:
-    def result = source.getWeather(timeInterval, [
+    def result = source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])

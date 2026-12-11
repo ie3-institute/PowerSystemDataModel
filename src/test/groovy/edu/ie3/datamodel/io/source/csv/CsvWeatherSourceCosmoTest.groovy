@@ -25,6 +25,7 @@ import org.locationtech.jts.geom.Point
 import spock.lang.Shared
 import spock.lang.Specification
 import tech.units.indriya.quantity.Quantities
+import tech.units.indriya.unit.Units
 
 class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta {
 
@@ -45,7 +46,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     def expectedTimeBasedValue = new TimeBasedValue(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.WEATHER_VALUE_193186_15H)
 
     when:
-    def optTimeBasedValue = source.getWeather(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
+    def optTimeBasedValue = source.getWeatherByPoint(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     optTimeBasedValue != null
@@ -71,7 +72,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
 
     then:
     coordinateToTimeSeries.keySet().size() == 2
@@ -99,7 +100,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
         ] as Set<TimeBasedValue>)
 
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
 
     then:
     coordinateToTimeSeries.keySet().size() == 3
@@ -133,21 +134,22 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
         TimeUtil.withDefaults.toZonedDateTime("2020-10-16T12:40:42Z"),
         new WeatherValue(
             defaultCoordinate,
+            OptionalInt.of(5),
             new SolarIrradianceValue(
                 Quantities.getQuantity(1.234, SOLAR_IRRADIANCE),
                 Quantities.getQuantity(5.678, SOLAR_IRRADIANCE)
                 ),
             new TemperatureValue(
-                Quantities.getQuantity(9.1011, TEMPERATURE)
+                Quantities.getQuantity(9.1011, Units.KELVIN)
                 ),
             new WindValue(
-                Quantities.getQuantity(12.1314, WIND_DIRECTION),
-                Quantities.getQuantity(15.1617, WIND_VELOCITY)),
+                Quantities.getQuantity(15.1617, WIND_DIRECTION),
+                Quantities.getQuantity(12.1314, WIND_VELOCITY)),
             Optional.of(new GroundTemperatureValue(
-                Quantities.getQuantity(8.0, TEMPERATURE)
+                Quantities.getQuantity(8.0, Units.KELVIN)
                 )),
             Optional.of(new GroundTemperatureValue(
-                Quantities.getQuantity(9.5, TEMPERATURE)
+                Quantities.getQuantity(9.5, Units.KELVIN)
                 )))
     )
 
@@ -156,7 +158,11 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
 
     then:
     actual.present
-    actual.get() == expectedValue
+    /* TimeBasedValue is Comparable, so a plain == would only compare the time stamps. The helper
+     * compares the weather fields unit aware, the coordinate and its id are checked explicitly. */
+    WeatherSourceTestHelper.equalsIgnoreUUID(actual.get(), expectedValue)
+    actual.get().value.coordinate == defaultCoordinate
+    actual.get().value.coordinateId == OptionalInt.of(5)
   }
 
   def "The CsvWeatherSource returns no WeatherValue, if the coordinate field is empty"() {
@@ -242,7 +248,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     def expectedFallback = new TimeBasedValue(CosmoWeatherTestData.TIME_17H, CosmoWeatherTestData.WEATHER_VALUE_193186_17H)
 
     when:
-    def result = source.getWeather(futureTime, CosmoWeatherTestData.COORDINATE_193186)
+    def result = source.getWeatherByPoint(futureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     result != null
@@ -254,7 +260,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     def timeBeforeAllData = CosmoWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -267,7 +273,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     def farFutureTime = CosmoWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -288,7 +294,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
 
     when:
-    def result = partialSource.getWeather(timeInterval, [
+    def result = partialSource.getWeatherByPoint(timeInterval, [
       CosmoWeatherTestData.COORDINATE_193186,
       phantomPoint
     ])
@@ -299,12 +305,94 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     !result.containsKey(phantomPoint)
   }
 
+  def "A CsvWeatherSource can read all weather data in a given time interval mapped to the coordinate ids"() {
+    given:
+    def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
+
+    when:
+    Map<Integer, IndividualTimeSeries<WeatherValue>> idToTimeSeries = source.getWeather(timeInterval)
+
+    then:
+    idToTimeSeries.keySet() == [193186, 193187, 193188] as Set
+    idToTimeSeries.get(193186).entries.size() == 3
+    idToTimeSeries.get(193187).entries.size() == 2
+    idToTimeSeries.get(193188).entries.size() == 1
+  }
+
+  def "A CsvWeatherSource can read multiple time series values for multiple coordinate ids"() {
+    given:
+    def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_16H, CosmoWeatherTestData.TIME_17H)
+    def timeSeries193186 = new IndividualTimeSeries(null,
+        [
+          new TimeBasedValue(CosmoWeatherTestData.TIME_16H, CosmoWeatherTestData.WEATHER_VALUE_193186_16H),
+          new TimeBasedValue(CosmoWeatherTestData.TIME_17H, CosmoWeatherTestData.WEATHER_VALUE_193186_17H)
+        ] as Set<TimeBasedValue>)
+    def timeSeries193187 = new IndividualTimeSeries(null,
+        [
+          new TimeBasedValue(CosmoWeatherTestData.TIME_16H, CosmoWeatherTestData.WEATHER_VALUE_193187_16H)
+        ] as Set<TimeBasedValue>)
+
+    when:
+    Map<Integer, IndividualTimeSeries<WeatherValue>> idToTimeSeries = source.getWeather(timeInterval, [193186, 193187])
+
+    then:
+    idToTimeSeries.keySet() == [193186, 193187] as Set
+    WeatherSourceTestHelper.equalsIgnoreUUID(idToTimeSeries.get(193186), timeSeries193186)
+    WeatherSourceTestHelper.equalsIgnoreUUID(idToTimeSeries.get(193187), timeSeries193187)
+  }
+
+  def "A CsvWeatherSource returns partial results for coordinate ids without data"() {
+    given:
+    def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
+
+    when:
+    def actual = source.getWeather(timeInterval, [193186, 99999])
+
+    then:
+    actual.keySet() == [193186] as Set
+  }
+
+  def "A CsvWeatherSource throws an exception if none of the queried coordinate ids has data"() {
+    given:
+    def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
+
+    when:
+    source.getWeather(timeInterval, [99998, 99999])
+
+    then:
+    thrown(NoDataException)
+  }
+
+  def "The CsvWeatherSource returns all time keys after a given time for a specific coordinate id"() {
+    when:
+    def actual = source.getTimeKeysAfter(CosmoWeatherTestData.TIME_15H, 193186)
+
+    then:
+    actual == [
+      CosmoWeatherTestData.TIME_16H,
+      CosmoWeatherTestData.TIME_17H
+    ]
+  }
+
+  def "The CsvWeatherSource returns all time keys after a given time key mapped to the coordinate ids"() {
+    when:
+    def actual = source.getTimeKeysAfter(CosmoWeatherTestData.TIME_15H)
+
+    then:
+    actual.keySet() == [193186, 193187] as Set
+    actual.get(193186) == [
+      CosmoWeatherTestData.TIME_16H,
+      CosmoWeatherTestData.TIME_17H
+    ]
+    actual.get(193187) == [CosmoWeatherTestData.TIME_16H]
+  }
+
   def "The CsvWeatherSource returns all time keys after a given time for a specific coordinate"() {
     given:
     def time = CosmoWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time, CosmoWeatherTestData.COORDINATE_193186)
+    def actual = source.getTimeKeysAfterByPoint(time, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     actual == [
@@ -318,7 +406,7 @@ class CsvWeatherSourceCosmoTest extends Specification implements CsvTestDataMeta
     def time = CosmoWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2

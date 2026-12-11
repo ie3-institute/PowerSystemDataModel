@@ -41,7 +41,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def expectedTimeBasedValue = new TimeBasedValue(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.WEATHER_VALUE_193186_15H)
 
     when:
-    def optTimeBasedValue = source.getWeather(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
+    def optTimeBasedValue = source.getWeatherByPoint(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     optTimeBasedValue != null
@@ -66,7 +66,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
           new TimeBasedValue(CosmoWeatherTestData.TIME_16H, CosmoWeatherTestData.WEATHER_VALUE_193187_16H)
         ] as Set<TimeBasedValue>)
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval, coordinates)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval, coordinates)
     then:
     coordinateToTimeSeries.keySet().size() == 2
     WeatherSourceTestHelper.equalsIgnoreUUID(coordinateToTimeSeries.get(CosmoWeatherTestData.COORDINATE_193186), timeSeries193186)
@@ -92,7 +92,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
           new TimeBasedValue(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.WEATHER_VALUE_193188_15H)
         ] as Set<TimeBasedValue>)
     when:
-    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeather(timeInterval)
+    Map<Point, IndividualTimeSeries<WeatherValue>> coordinateToTimeSeries = source.getWeatherByPoint(timeInterval)
     then:
     coordinateToTimeSeries.keySet().size() == 3
     WeatherSourceTestHelper.equalsIgnoreUUID(coordinateToTimeSeries.get(CosmoWeatherTestData.COORDINATE_193186).entries, timeSeries193186.entries)
@@ -106,7 +106,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def expectedFallback = new TimeBasedValue(CosmoWeatherTestData.TIME_17H, CosmoWeatherTestData.WEATHER_VALUE_193186_17H)
 
     when:
-    def result = source.getWeather(futureTime, CosmoWeatherTestData.COORDINATE_193186)
+    def result = source.getWeatherByPoint(futureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     result != null
@@ -118,7 +118,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def timeBeforeAllData = CosmoWeatherTestData.TIME_15H.minusHours(1)
 
     when:
-    source.getWeather(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(timeBeforeAllData, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -131,7 +131,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def farFutureTime = CosmoWeatherTestData.TIME_17H.plusHours(4)
 
     when:
-    source.getWeather(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
+    source.getWeatherByPoint(farFutureTime, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     def ex = thrown(NoDataException)
@@ -144,7 +144,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def time = CosmoWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time)
+    def actual = source.getTimeKeysAfterByPoint(time)
 
     then:
     actual.size() == 2
@@ -161,7 +161,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def time = CosmoWeatherTestData.TIME_15H
 
     when:
-    def actual = source.getTimeKeysAfter(time, CosmoWeatherTestData.COORDINATE_193186)
+    def actual = source.getTimeKeysAfterByPoint(time, CosmoWeatherTestData.COORDINATE_193186)
 
     then:
     actual == [
@@ -175,7 +175,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def invalidCoordinate = GeoUtils.buildPoint(999d, 999d)
 
     when:
-    source.getWeather(CosmoWeatherTestData.TIME_15H, invalidCoordinate)
+    source.getWeatherByPoint(CosmoWeatherTestData.TIME_15H, invalidCoordinate)
 
     then:
     def ex = thrown(NoDataException)
@@ -190,7 +190,7 @@ class CouchbaseWeatherSourceCosmoIT extends AbstractCouchbaseWeatherSourceIT {
     def timeInterval = new ClosedInterval(CosmoWeatherTestData.TIME_15H, CosmoWeatherTestData.TIME_17H)
 
     when:
-    def result = source.getWeather(timeInterval, [
+    def result = source.getWeatherByPoint(timeInterval, [
       validCoordinate,
       invalidCoordinate
     ])

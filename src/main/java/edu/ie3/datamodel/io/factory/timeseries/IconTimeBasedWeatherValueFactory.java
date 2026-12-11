@@ -55,6 +55,7 @@ public class IconTimeBasedWeatherValueFactory extends TimeBasedWeatherValueFacto
     WeatherValue weatherValue =
         new WeatherValue(
             coordinate,
+            tbd.getCoordinateId(),
             solarIrradianceValue,
             temperatureValue,
             windValue,

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Write the elements of a `CsvFileSink` class wise and flush once per class [#182](https://github.com/ie3-institute/PowerSystemDataModel/issues/182)
+- Get weather by coordinate id [#265](https://github.com/ie3-institute/PowerSystemDataModel/issues/265)
 
 ## [9.3.0] - 2026-10-29
 

@@ -6,12 +6,16 @@
 package edu.ie3.datamodel.io.factory.timeseries;
 
 import edu.ie3.datamodel.io.factory.FieldMap;
+import java.util.OptionalInt;
 import org.locationtech.jts.geom.Point;
 
 public class TimeBasedWeatherValueData {
 
   private final Point coordinate;
   private final FieldMap fieldsToAttributes;
+
+  /** Id of the coordinate, empty if it is not known */
+  private final OptionalInt coordinateId;
 
   /**
    * Creates a new TimeBasedEntryData object
@@ -20,9 +24,22 @@ public class TimeBasedWeatherValueData {
    * @param coordinate coordinate for this WeatherValue
    */
   public TimeBasedWeatherValueData(FieldMap fieldsToAttributes, Point coordinate) {
+    this(fieldsToAttributes, coordinate, OptionalInt.empty());
+  }
+
+  /**
+   * Creates a new TimeBasedEntryData object, additionally retaining the id of the coordinate.
+   *
+   * @param fieldsToAttributes attribute map: field name to value
+   * @param coordinate coordinate for this WeatherValue
+   * @param coordinateId id of that coordinate, empty if it is not known
+   */
+  public TimeBasedWeatherValueData(
+      FieldMap fieldsToAttributes, Point coordinate, OptionalInt coordinateId) {
     // this does the magic: case-insensitive get/set calls on keys
     this.fieldsToAttributes = fieldsToAttributes;
     this.coordinate = coordinate;
+    this.coordinateId = coordinateId;
   }
 
   public Point getCoordinate() {
@@ -33,19 +50,31 @@ public class TimeBasedWeatherValueData {
     return fieldsToAttributes;
   }
 
+  /**
+   * Returns the id of the coordinate, if it is known.
+   *
+   * @return an option on the coordinate id
+   */
+  public OptionalInt getCoordinateId() {
+    return coordinateId;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) return true;
     if (o == null || getClass() != o.getClass()) return false;
 
     TimeBasedWeatherValueData that = (TimeBasedWeatherValueData) o;
-    return coordinate.equals(that.coordinate) && fieldsToAttributes.equals(that.fieldsToAttributes);
+    return coordinate.equals(that.coordinate)
+        && coordinateId.equals(that.coordinateId)
+        && fieldsToAttributes.equals(that.fieldsToAttributes);
   }
 
   @Override
   public int hashCode() {
     int result = fieldsToAttributes.hashCode();
     result = 31 * result + (coordinate != null ? coordinate.hashCode() : 0);
+    result = 31 * result + coordinateId.hashCode();
     return result;
   }
 
@@ -56,6 +85,8 @@ public class TimeBasedWeatherValueData {
         + fieldsToAttributes
         + ", coordinate="
         + coordinate
+        + ", coordinateId="
+        + coordinateId
         + '}';
   }
 }
