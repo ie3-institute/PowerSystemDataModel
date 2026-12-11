@@ -181,7 +181,7 @@ public abstract class WeatherSource extends EntitySource {
   }
 
   /**
-   * Returns the weather value for the given date and coordinate.
+   * Returns the weather value for the given date and coordinate id.
    *
    * <p>If no exact match exists at {@code date}, a fallback to the last known value is attempted.
    * The fallback is accepted if the gap between the most recent known timestamp and {@code date} is
@@ -190,15 +190,33 @@ public abstract class WeatherSource extends EntitySource {
    * {@code date}.
    *
    * @param date the requested date and time
-   * @param coordinate the requested coordinate
+   * @param coordinateId the requested coordinate id
    * @return the weather value at {@code date}, or the nearest preceding value within the fallback
    *     window
-   * @throws NoDataException if no data exists for the coordinate, if the nearest preceding value
+   * @throws NoDataException if no data exists for the coordinate id, if the nearest preceding value
    *     exceeds the fallback window, or if no prior data is available at all
    * @throws SourceException if a technical failure prevents reading from the source
    */
-  public abstract TimeBasedValue<WeatherValue> getWeatherByPoint(
-      ZonedDateTime date, Point coordinate) throws SourceException, NoDataException;
+  public abstract TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, int coordinateId)
+      throws SourceException, NoDataException;
+
+  /**
+   * Returns the weather value for the given date and coordinate.
+   *
+   * <p>Translates the coordinate into its id and hands the query over to {@link
+   * #getWeather(ZonedDateTime, int)}.
+   *
+   * @param date the requested date and time
+   * @param coordinate the requested coordinate
+   * @return the weather value at {@code date}, or the nearest preceding value within the fallback
+   *     window
+   * @throws NoDataException if the coordinate is unknown or no data exists for it
+   * @throws SourceException if a technical failure prevents reading from the source
+   */
+  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
+      throws SourceException, NoDataException {
+    return getWeather(date, getIdOrThrow(coordinate));
+  }
 
   /**
    * Returns all time keys after the given timestamp, mapped against the coordinate ids.
@@ -232,9 +250,42 @@ public abstract class WeatherSource extends EntitySource {
     return toCoordinateKeys(getTimeKeysAfter(time));
   }
 
+  /**
+   * Returns all time keys after the given timestamp for the given coordinate.
+   *
+   * <p>Translates the coordinate into its id and hands the query over to {@link
+   * #getTimeKeysAfter(ZonedDateTime, int)}. A coordinate that cannot be matched to an id has no
+   * time keys.
+   *
+   * @param time the timestamp to start from
+   * @param coordinate the queried coordinate
+   * @return the time keys of that coordinate
+   */
   public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
       throws SourceException {
-    return getTimeKeysAfterByPoint(time).getOrDefault(coordinate, Collections.emptyList());
+    Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
+
+    if (coordinateId.isEmpty()) {
+      log.warn("Unable to match coordinate {} to a coordinate id", coordinate);
+      return Collections.emptyList();
+    }
+
+    return getTimeKeysAfter(time, coordinateId.get());
+  }
+
+  /**
+   * Determines the id of the given coordinate.
+   *
+   * @param coordinate the coordinate to look up
+   * @return the id of that coordinate
+   * @throws NoDataException if the coordinate is not known to the {@link IdCoordinateSource}
+   * @throws SourceException if the ids cannot be read
+   */
+  protected int getIdOrThrow(Point coordinate) throws SourceException, NoDataException {
+    return idCoordinateSource
+        .getId(coordinate)
+        .orElseThrow(
+            () -> new NoDataException("No coordinate ID found for the given point: " + coordinate));
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -368,12 +419,12 @@ public abstract class WeatherSource extends EntitySource {
    * @throws SourceException if the two fallback timestamps are inconsistently ordered
    */
   protected TimeBasedValue<WeatherValue> applyFallbackOrThrow(
-      ZonedDateTime date, Point coordinate, List<TimeBasedValue<WeatherValue>> fallbackValues)
+      ZonedDateTime date, int coordinateId, List<TimeBasedValue<WeatherValue>> fallbackValues)
       throws SourceException, NoDataException {
     if (fallbackValues.isEmpty()) {
       throw new NoDataException(
-          "No weather data found for coordinate "
-              + coordinate
+          "No weather data found for coordinate id "
+              + coordinateId
               + " at "
               + date
               + " and no earlier data available.");
@@ -382,15 +433,15 @@ public abstract class WeatherSource extends EntitySource {
     ZonedDateTime stepRef = fallbackValues.size() > 1 ? fallbackValues.get(1).getTime() : null;
     if (isFallbackAcceptable(date, fallbackTime, stepRef)) {
       log.warn(
-          "No weather data for coordinate {} at {}. Using last known value from {}.",
-          coordinate,
+          "No weather data for coordinate id {} at {}. Using last known value from {}.",
+          coordinateId,
           date,
           fallbackTime);
       return fallbackValues.getFirst();
     }
     throw new NoDataException(
-        "No weather data found for coordinate "
-            + coordinate
+        "No weather data found for coordinate id "
+            + coordinateId
             + " at "
             + date
             + ": last known value from "

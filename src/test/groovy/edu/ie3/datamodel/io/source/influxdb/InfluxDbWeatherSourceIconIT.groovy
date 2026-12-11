@@ -134,13 +134,11 @@ class InfluxDbWeatherSourceIconIT extends Specification implements TestContainer
     ex1.message.contains("No coordinate ID found for the given point")
     ex1.message.contains(invalidCoordinate.toString())
 
-    when: "requesting weather for an invalid coordinate in a time interval"
-    source.getWeatherByPoint(timeInterval, invalidCoordinate)
+    when: "requesting weather for an unknown coordinate id in a time interval"
+    def empty = source.getWeather(timeInterval, 99999)
 
-    then: "NoDataException is thrown"
-    def ex2 = thrown(NoDataException)
-    ex2.message.contains("No coordinate ID found for the given point")
-    ex2.message.contains(invalidCoordinate.toString())
+    then: "the time series holds no entries, the id based query does not translate anything"
+    empty.entries.isEmpty()
 
     when: "requesting weather for mixed valid and invalid coordinates"
     def result = source.getWeatherByPoint(timeInterval, [
