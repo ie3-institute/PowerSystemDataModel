@@ -25,7 +25,6 @@ import java.sql.Array;
 import java.sql.Timestamp;
 import java.time.ZonedDateTime;
 import java.util.*;
-import org.locationtech.jts.geom.Point;
 
 /** SQL source for weather data */
 public class SqlWeatherSource extends WeatherSource {
@@ -153,10 +152,8 @@ public class SqlWeatherSource extends WeatherSource {
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, int coordinateId)
       throws SourceException, NoDataException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
-
     List<TimeBasedValue<WeatherValue>> timeBasedValues =
         buildTimeBasedValues(
             weatherFactory,
@@ -184,7 +181,7 @@ public class SqlWeatherSource extends WeatherSource {
                   ps.setTimestamp(2, Timestamp.from(date.toInstant()));
                 }));
 
-    return applyFallbackOrThrow(date, coordinate, fallbackValues);
+    return applyFallbackOrThrow(date, coordinateId, fallbackValues);
   }
 
   @Override
@@ -197,10 +194,8 @@ public class SqlWeatherSource extends WeatherSource {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, int coordinateId)
       throws SourceException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
-
     return dataSource
         .executeQuery(
             getQueryTimeKeysAfterAndCoordinate,

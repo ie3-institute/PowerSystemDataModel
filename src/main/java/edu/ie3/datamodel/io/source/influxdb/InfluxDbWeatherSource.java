@@ -117,10 +117,8 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, int coordinateId)
       throws SourceException, NoDataException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
-
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForCoordinateAndTime(date, coordinateId);
       QueryResult queryResult = session.query(new Query(query));
@@ -136,7 +134,7 @@ public class InfluxDbWeatherSource extends WeatherSource {
           toWeatherValues(fallbackResult)
               .sorted((a, b) -> b.getTime().compareTo(a.getTime()))
               .toList();
-      return applyFallbackOrThrow(date, coordinate, fallbackValues);
+      return applyFallbackOrThrow(date, coordinateId, fallbackValues);
     }
   }
 
@@ -162,9 +160,8 @@ public class InfluxDbWeatherSource extends WeatherSource {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, int coordinateId)
       throws SourceException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForTimeKeysAfterWithCoordinate(time, coordinateId);
       QueryResult queryResult = session.query(new Query(query));
@@ -177,13 +174,11 @@ public class InfluxDbWeatherSource extends WeatherSource {
    * Return the weather for the given time interval AND coordinate
    *
    * @param timeInterval Queried time interval
-   * @param coordinate Queried coordinate
-   * @return weather data for the specified time and coordinate
+   * @param coordinateId Queried coordinate id
+   * @return weather data for the specified time and coordinate id
    */
-  public IndividualTimeSeries<WeatherValue> getWeatherByPoint(
-      ClosedInterval<ZonedDateTime> timeInterval, Point coordinate)
-      throws SourceException, NoDataException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
+  public IndividualTimeSeries<WeatherValue> getWeather(
+      ClosedInterval<ZonedDateTime> timeInterval, int coordinateId) throws SourceException {
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForCoordinateAndTimeInterval(timeInterval, coordinateId);
       QueryResult queryResult = session.query(new Query(query));

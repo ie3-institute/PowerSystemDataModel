@@ -121,14 +121,13 @@ public class CsvWeatherSource extends WeatherSource {
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, int coordinateId)
       throws SourceException, NoDataException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
-
     IndividualTimeSeries<WeatherValue> timeSeries = idToTimeSeries.get(coordinateId);
 
     if (timeSeries == null) {
-      throw new NoDataException("No weather data found for the given coordinate: " + coordinate);
+      throw new NoDataException(
+          "No weather data found for the given coordinate id: " + coordinateId);
     }
 
     Optional<TimeBasedValue<WeatherValue>> exact = timeSeries.getTimeBasedValue(date);
@@ -145,7 +144,7 @@ public class CsvWeatherSource extends WeatherSource {
       fallbacks.add(previous.get());
       cursor = previous.get().getTime();
     }
-    return applyFallbackOrThrow(date, coordinate, fallbacks);
+    return applyFallbackOrThrow(date, coordinateId, fallbacks);
   }
 
   @Override
@@ -163,12 +162,6 @@ public class CsvWeatherSource extends WeatherSource {
     IndividualTimeSeries<WeatherValue> series = idToTimeSeries.get(coordinateId);
     if (series == null) return Collections.emptyList();
     return series.getTimeKeysAfter(time);
-  }
-
-  @Override
-  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
-      throws SourceException {
-    return getTimeKeysAfter(time, idCoordinateSource.getId(coordinate));
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

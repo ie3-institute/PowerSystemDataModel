@@ -168,9 +168,8 @@ public class CouchbaseWeatherSource extends WeatherSource {
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeatherByPoint(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, int coordinateId)
       throws SourceException, NoDataException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
     try {
       CompletableFuture<GetResult> futureResult =
           connector.get(generateWeatherKey(date, coordinateId));
@@ -182,26 +181,26 @@ public class CouchbaseWeatherSource extends WeatherSource {
                   "No valid weather data found for the given date and coordinate."));
     } catch (DecodingFailureException ex) {
       throw new SourceException(
-          "Failed to decode weather data for coordinate " + coordinate + " and date " + date, ex);
+          "Failed to decode weather data for coordinate id " + coordinateId + " and date " + date,
+          ex);
     } catch (DocumentNotFoundException ex) {
-      return getLastKnownWeather(date, coordinate, coordinateId);
+      return getLastKnownWeather(date, coordinateId);
     } catch (CompletionException ex) {
       if (ex.getCause() instanceof DocumentNotFoundException) {
-        return getLastKnownWeather(date, coordinate, coordinateId);
+        return getLastKnownWeather(date, coordinateId);
       }
       throw new SourceException(
-          "Unexpected completion exception while retrieving weather data for coordinate "
-              + coordinate
+          "Unexpected completion exception while retrieving weather data for coordinate id "
+              + coordinateId
               + " and date "
               + date,
           ex);
     }
   }
 
-  private TimeBasedValue<WeatherValue> getLastKnownWeather(
-      ZonedDateTime date, Point coordinate, Integer coordinateId)
+  private TimeBasedValue<WeatherValue> getLastKnownWeather(ZonedDateTime date, int coordinateId)
       throws SourceException, NoDataException {
-    return applyFallbackOrThrow(date, coordinate, queryLastWeatherBefore(date, coordinateId));
+    return applyFallbackOrThrow(date, coordinateId, queryLastWeatherBefore(date, coordinateId));
   }
 
   /**
@@ -308,9 +307,8 @@ public class CouchbaseWeatherSource extends WeatherSource {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfterByPoint(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, int coordinateId)
       throws SourceException {
-    int coordinateId = idCoordinateSource.getId(coordinate);
     String query = createQueryStringForFollowingTimeKeysAndCoordinate(time, coordinateId);
     CompletableFuture<QueryResult> futureResult = connector.query(query);
     QueryResult queryResult = futureResult.join();
@@ -318,7 +316,7 @@ public class CouchbaseWeatherSource extends WeatherSource {
     try {
       jsonInputs = queryResult.rowsAsObject();
     } catch (DecodingFailureException ex) {
-      log.warn("Failed to decode time keys for coordinate {}", coordinate);
+      log.warn("Failed to decode time keys for coordinate id {}", coordinateId);
       return Collections.emptyList();
     }
     if (jsonInputs == null || jsonInputs.isEmpty()) {

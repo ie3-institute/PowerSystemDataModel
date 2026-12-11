@@ -140,12 +140,11 @@ class InfluxDbWeatherSourceCosmoIT extends Specification implements TestContaine
     def ex1 = thrown(SourceException)
     ex1.message.contains(invalidCoordinate.toString())
 
-    when: "requesting weather for an invalid coordinate in a time interval"
-    source.getWeatherByPoint(timeInterval, invalidCoordinate)
+    when: "requesting weather for an unknown coordinate id in a time interval"
+    def empty = source.getWeather(timeInterval, 99999)
 
-    then: "a SourceException is thrown"
-    def ex2 = thrown(SourceException)
-    ex2.message.contains(invalidCoordinate.toString())
+    then: "the time series holds no entries, the id based query does not translate anything"
+    empty.entries.isEmpty()
 
     when: "requesting weather for mixed valid and invalid coordinates"
     source.getWeatherByPoint(timeInterval, [
