@@ -15,6 +15,10 @@ import java.time.ZonedDateTime;
 import java.util.*;
 import tech.units.indriya.ComparableQuantity;
 
+/**
+ * Container class that contains a fields to attributes map that can be used to convert an {@link
+ * edu.ie3.datamodel.models.Entity} into a map.
+ */
 public class EntityMap {
 
   private final LinkedHashMap<String, String> map = new LinkedHashMap<>();
@@ -25,37 +29,74 @@ public class EntityMap {
     data.sequencedEntrySet().forEach(e -> map.put(e.getKey(), e.getValue()));
   }
 
+  /**
+   * Method for adding an integer value to the map.
+   *
+   * <p>Note: This method prevents auto-boxing operations.
+   *
+   * @param key the field name
+   * @param value the value of the field
+   * @return the entity map.
+   */
   public EntityMap add(String key, int value) {
     map.put(key, String.valueOf(value));
     return this;
   }
 
+  /**
+   * Method for adding a double value to the map.
+   *
+   * <p>Note: This method prevents auto-boxing operations.
+   *
+   * @param key the field name
+   * @param value the value of the field
+   * @return the entity map.
+   */
   public EntityMap add(String key, double value) {
     map.put(key, String.valueOf(value));
     return this;
   }
 
+  /**
+   * Method for adding a boolean value to the map.
+   *
+   * <p>Note: This method prevents auto-boxing operations.
+   *
+   * @param key the field name
+   * @param value the value of the field
+   * @return the entity map.
+   */
   public EntityMap add(String key, boolean value) {
     map.put(key, String.valueOf(value));
     return this;
   }
 
-  public EntityMap add(String key, Object obj) throws EntityProcessorException {
-    switch (obj) {
+  /**
+   * Method for adding a value to the map.
+   *
+   * @param key the field name
+   * @param value the value of the field
+   * @return the entity map.
+   */
+  public EntityMap add(String key, Object value) throws EntityProcessorException {
+    switch (value) {
       case OperationTime time -> map.putAll(processOperationTime(time));
-      default -> map.put(key, processObject(obj));
+      default -> map.put(key, processObject(value));
     }
     return this;
   }
 
+  /** Returns the header of the file as an array. */
   public String[] getHeader() {
     return map.sequencedKeySet().toArray(String[]::new);
   }
 
+  /** Returns the values of the file as an array. */
   public String[] getValues() {
     return map.sequencedValues().toArray(String[]::new);
   }
 
+  /** Returns the map as a {@link LinkedHashMap}. */
   public LinkedHashMap<String, String> get() {
     return new LinkedHashMap<>(map);
   }

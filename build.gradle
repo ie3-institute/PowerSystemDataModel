@@ -118,6 +118,11 @@ tasks.withType(Javadoc).configureEach {
   failOnError = false // TODO: Temp until JavaDoc issues are resolved
 }
 
+tasks.shadowJar {
+  zip64 = true
+  archiveBaseName = 'PowerSystemDataModel'
+}
+
 tasks.register('printVersion') {
   doLast {
     println project.version
