@@ -394,7 +394,7 @@ public abstract class WeatherSource extends EntitySource {
    * thrown.
    *
    * @param date the originally requested date
-   * @param coordinate the requested coordinate (used only for log/error messages)
+   * @param coordinateId the requested coordinate id (used only for log/error messages)
    * @param fallbackValues up to two most recent values strictly before {@code date}, ordered
    *     most-recent first
    * @return the most recent fallback value, when accepted
