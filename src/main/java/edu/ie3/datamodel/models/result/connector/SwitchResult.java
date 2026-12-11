@@ -5,6 +5,8 @@
 */
 package edu.ie3.datamodel.models.result.connector;
 
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.result.ResultEntity;
 import java.time.ZonedDateTime;
 import java.util.Objects;
@@ -62,5 +64,10 @@ public class SwitchResult extends ResultEntity {
         + "closed="
         + closed
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add("closed", closed);
   }
 }

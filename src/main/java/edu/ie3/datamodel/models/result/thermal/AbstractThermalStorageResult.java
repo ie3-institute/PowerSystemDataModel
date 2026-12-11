@@ -5,19 +5,21 @@
 */
 package edu.ie3.datamodel.models.result.thermal;
 
-import edu.ie3.datamodel.models.StandardUnits;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.FILL_LEVEL;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import javax.measure.quantity.Energy;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.energy.Energy;
+import squants.energy.Power;
 
 /** Abstract class representing the common results of different types of thermal storages */
 public abstract class AbstractThermalStorageResult extends ThermalStorageResult {
   /** Fill level of the storage */
-  private ComparableQuantity<Dimensionless> fillLevel;
+  private Dimensionless fillLevel;
 
   /**
    * Constructs the result with
@@ -29,21 +31,17 @@ public abstract class AbstractThermalStorageResult extends ThermalStorageResult 
    * @param fillLevel Fill level of the storage
    */
   protected AbstractThermalStorageResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Energy> energy,
-      ComparableQuantity<Power> qDot,
-      ComparableQuantity<Dimensionless> fillLevel) {
+      ZonedDateTime time, UUID inputModel, Energy energy, Power qDot, Dimensionless fillLevel) {
     super(time, inputModel, energy, qDot);
-    this.fillLevel = fillLevel.to(StandardUnits.FILL_LEVEL);
+    this.fillLevel = fillLevel;
   }
 
-  public ComparableQuantity<Dimensionless> getFillLevel() {
+  public Dimensionless getFillLevel() {
     return fillLevel;
   }
 
-  public void setFillLevel(ComparableQuantity<Dimensionless> fillLevel) {
-    this.fillLevel = fillLevel.to(StandardUnits.FILL_LEVEL);
+  public void setFillLevel(Dimensionless fillLevel) {
+    this.fillLevel = fillLevel;
   }
 
   @Override
@@ -75,5 +73,10 @@ public abstract class AbstractThermalStorageResult extends ThermalStorageResult 
         + ", fillLevel="
         + fillLevel
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(FILL_LEVEL, fillLevel.toPercent());
   }
 }

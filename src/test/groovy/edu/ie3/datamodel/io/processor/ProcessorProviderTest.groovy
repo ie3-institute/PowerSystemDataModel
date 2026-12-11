@@ -6,11 +6,10 @@
 package edu.ie3.datamodel.io.processor
 
 import edu.ie3.datamodel.exceptions.ProcessorProviderException
-import edu.ie3.datamodel.io.processor.result.ResultEntityProcessor
+import edu.ie3.datamodel.io.processor.input.InputEntityProcessor
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessor
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessorKey
 import edu.ie3.datamodel.io.source.TimeSeriesMappingSource
-import edu.ie3.datamodel.models.StandardUnits
 import edu.ie3.datamodel.models.input.*
 import edu.ie3.datamodel.models.input.connector.*
 import edu.ie3.datamodel.models.input.connector.type.CableTypeInput
@@ -23,17 +22,8 @@ import edu.ie3.datamodel.models.input.thermal.CylindricalStorageInput
 import edu.ie3.datamodel.models.input.thermal.DomesticHotWaterStorageInput
 import edu.ie3.datamodel.models.input.thermal.ThermalBusInput
 import edu.ie3.datamodel.models.input.thermal.ThermalHouseInput
-import edu.ie3.datamodel.models.result.CongestionResult
-import edu.ie3.datamodel.models.result.NodeResult
-import edu.ie3.datamodel.models.result.connector.LineResult
-import edu.ie3.datamodel.models.result.connector.SwitchResult
-import edu.ie3.datamodel.models.result.connector.Transformer2WResult
-import edu.ie3.datamodel.models.result.connector.Transformer3WResult
-import edu.ie3.datamodel.models.result.system.*
-import edu.ie3.datamodel.models.result.thermal.CylindricalStorageResult
-import edu.ie3.datamodel.models.result.thermal.DomesticHotWaterStorageResult
-import edu.ie3.datamodel.models.result.thermal.ThermalHouseResult
-import edu.ie3.datamodel.models.result.thermal.ThermalLineSegmentResult
+import edu.ie3.datamodel.models.result.system.PvResult
+import edu.ie3.datamodel.models.result.system.WecResult
 import edu.ie3.datamodel.models.timeseries.IntValue
 import edu.ie3.datamodel.models.timeseries.TimeSeries
 import edu.ie3.datamodel.models.timeseries.TimeSeriesEntry
@@ -48,11 +38,10 @@ import edu.ie3.datamodel.models.value.load.RandomLoadValues
 import edu.ie3.datamodel.utils.Try
 import edu.ie3.test.common.TimeSeriesTestData
 import edu.ie3.util.TimeUtil
+import edu.ie3.util.quantities.QuantityUtils
+import edu.ie3.util.quantities.energy.ReactivePower
 import spock.lang.Specification
-import tech.units.indriya.quantity.Quantities
-
-import javax.measure.Quantity
-import javax.measure.quantity.Power
+import squants.energy.Power
 
 class ProcessorProviderTest extends Specification implements TimeSeriesTestData {
 
@@ -74,7 +63,6 @@ class ProcessorProviderTest extends Specification implements TimeSeriesTestData 
       SwitchInput,
       MeasurementUnitInput,
       ThermalBusInput,
-      ThermalLineSegmentResult,
       /* -- SystemParticipantInput */
       AcInput,
       BmInput,
@@ -105,30 +93,6 @@ class ProcessorProviderTest extends Specification implements TimeSeriesTestData 
       Transformer3WTypeInput,
       StorageTypeInput,
       WecTypeInput,
-      /* ResultEntity */
-      FixedFeedInResult,
-      HpResult,
-      AcResult,
-      BmResult,
-      PvResult,
-      ChpResult,
-      WecResult,
-      StorageResult,
-      EvcsResult,
-      EvResult,
-      EmResult,
-      PowerLimitFlexOptionsResult,
-      EnergyBoundariesFlexOptionsResult,
-      Transformer2WResult,
-      Transformer3WResult,
-      LineResult,
-      LoadResult,
-      SwitchResult,
-      NodeResult,
-      CongestionResult,
-      ThermalHouseResult,
-      CylindricalStorageResult,
-      DomesticHotWaterStorageResult
     ]
     // currently known processors
 
@@ -166,19 +130,16 @@ class ProcessorProviderTest extends Specification implements TimeSeriesTestData 
   def "A ProcessorProvider should return the header elements for a entity class known by one of its processors and do nothing otherwise"() {
     given:
     ProcessorProvider provider = new ProcessorProvider([
-      new ResultEntityProcessor(PvResult),
-      new ResultEntityProcessor(EvResult)
-    ], [] as Map<TimeSeriesProcessorKey, TimeSeriesProcessor<TimeSeries<TimeSeriesEntry<Value>, Value, Value>, TimeSeriesEntry<Value>, Value, Value>>)
+      new InputEntityProcessor(TimeSeriesMappingSource.MappingEntry)
+    ], [:] as Map<TimeSeriesProcessorKey, TimeSeriesProcessor<TimeSeries<TimeSeriesEntry<Value>, Value, Value>, TimeSeriesEntry<Value>, Value, Value>>)
 
     when:
-    String[] headerResults = provider.getHeaderElements(PvResult)
+    String[] headerResults = provider.getHeaderElements(TimeSeriesMappingSource.MappingEntry)
 
     then:
     headerResults == [
-      "inputModel",
-      "p",
-      "q",
-      "time"
+      "asset",
+      "timeSeries"
     ] as String[]
 
     when:
@@ -216,42 +177,39 @@ class ProcessorProviderTest extends Specification implements TimeSeriesTestData 
   def "A ProcessorProvider should process an entity known by its underlying processors correctly and do nothing otherwise"() {
     given:
     ProcessorProvider provider = new ProcessorProvider([
-      new ResultEntityProcessor(PvResult),
-      new ResultEntityProcessor(EvResult)
-    ], [] as Map<TimeSeriesProcessorKey, TimeSeriesProcessor<TimeSeries<TimeSeriesEntry<Value>, Value, Value>, TimeSeriesEntry<Value>, Value, Value>>)
+      new InputEntityProcessor(TimeSeriesMappingSource.MappingEntry)
+    ], [:] as Map<TimeSeriesProcessorKey, TimeSeriesProcessor<TimeSeries<TimeSeriesEntry<Value>, Value, Value>, TimeSeriesEntry<Value>, Value, Value>>)
 
     Map expectedMap = [
-      "inputModel": "22bea5fc-2cb2-4c61-beb9-b476e0107f52",
-      "p" : "0.01",
-      "q" : "0.01",
-      "time" : "2020-01-30T17:26:44Z"]
+      "asset": "22bea5fc-2cb2-4c61-beb9-b476e0107f52",
+      "timeSeries" : "a4bbcb77-b9d0-4b88-92be-b9a14a3e332b"]
 
     when:
-    UUID inputModel = UUID.fromString("22bea5fc-2cb2-4c61-beb9-b476e0107f52")
-    Quantity<Power> p = Quantities.getQuantity(10, StandardUnits.ACTIVE_POWER_IN)
-    Quantity<Power> q = Quantities.getQuantity(10, StandardUnits.REACTIVE_POWER_IN)
-    PvResult pvResult = new PvResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
+    UUID asset = UUID.fromString("22bea5fc-2cb2-4c61-beb9-b476e0107f52")
+    UUID timeSeries = UUID.fromString("a4bbcb77-b9d0-4b88-92be-b9a14a3e332b")
+    TimeSeriesMappingSource.MappingEntry entry = new TimeSeriesMappingSource.MappingEntry(asset, timeSeries)
 
     and:
-    Try<Map<String, String>, ProcessorProviderException> result = provider.handleEntity(pvResult)
+    Try<Map<String, String>, ProcessorProviderException> result = provider.handleEntity(entry)
 
     then:
     result.success
     Map<String, String> resultMap = result.data.get()
 
-    resultMap.size() == 4
+    resultMap.size() == 2
     resultMap == expectedMap
 
     when:
-    Try<Map<String, String>, ProcessorProviderException> entityTry = provider.handleEntity(new WecResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q))
+    Power p = QuantityUtils.kilowatt(10)
+    ReactivePower q = QuantityUtils.kilovar(10)
+    Try<Map<String, String>, ProcessorProviderException> entityTry = provider.handleEntity(new WecResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), asset, p, q))
 
     then:
     entityTry.failure
     ProcessorProviderException ex = entityTry.exception.get()
     [
       "Cannot find a suitable processor for provided class with name 'WecResult'. This provider's processors can process: ",
-      "PvResult",
-      "EvResult"
+      "MappingEntry"
     ]
     .every { str -> ex.message.contains(str) }
   }

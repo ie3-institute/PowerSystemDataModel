@@ -5,17 +5,17 @@
 */
 package edu.ie3.datamodel.io.factory.result;
 
-import static tech.units.indriya.unit.Units.PERCENT;
-
 import edu.ie3.datamodel.exceptions.FactoryException;
 import edu.ie3.datamodel.io.factory.FieldMap;
-import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.result.system.*;
+import edu.ie3.util.quantities.energy.Megavars;
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.Percent;
+import squants.energy.Megawatts;
+import squants.energy.Power;
 
 /** Factory class for creating {@link SystemParticipantResult} entities. */
 public class SystemParticipantResultFactory<R extends SystemParticipantResult>
@@ -44,9 +44,8 @@ public class SystemParticipantResultFactory<R extends SystemParticipantResult>
 
   @Override
   protected R buildModel(FieldMap data, ZonedDateTime time, UUID inputModel) {
-    ComparableQuantity<Power> p = data.getQuantity(POWER, StandardUnits.ACTIVE_POWER_RESULT);
-    ComparableQuantity<Power> q =
-        data.getQuantity(REACTIVE_POWER, StandardUnits.REACTIVE_POWER_RESULT);
+    Power p = data.getQuantity(POWER, Megawatts::apply);
+    ReactivePower q = data.getQuantity(REACTIVE_POWER, Megavars::apply);
 
     if (SystemParticipantWithHeatResult.class.isAssignableFrom(targetClass)) {
       return buildModelWithHeat(data, time, inputModel, p, q);
@@ -58,11 +57,7 @@ public class SystemParticipantResultFactory<R extends SystemParticipantResult>
   }
 
   @SuppressWarnings("unchecked")
-  private R buildModel(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q) {
+  private R buildModel(ZonedDateTime time, UUID inputModel, Power p, ReactivePower q) {
     if (targetClass.equals(BmResult.class)) {
       return (R) new BmResult(time, inputModel, p, q);
     } else if (targetClass.equals(EmResult.class)) {
@@ -84,13 +79,9 @@ public class SystemParticipantResultFactory<R extends SystemParticipantResult>
 
   @SuppressWarnings("unchecked")
   private R buildModelWithHeat(
-      FieldMap data,
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q) {
+      FieldMap data, ZonedDateTime time, UUID inputModel, Power p, ReactivePower q) {
     /* The following classes all have a heat component as well */
-    ComparableQuantity<Power> qDot = data.getQuantity(Q_DOT, StandardUnits.Q_DOT_RESULT);
+    Power qDot = data.getQuantity(Q_DOT, Megawatts::apply);
 
     if (targetClass.equals(ChpResult.class)) {
       return (R) new ChpResult(time, inputModel, p, q, qDot);
@@ -105,13 +96,9 @@ public class SystemParticipantResultFactory<R extends SystemParticipantResult>
 
   @SuppressWarnings("unchecked")
   private R buildModelWithSoc(
-      FieldMap data,
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q) {
+      FieldMap data, ZonedDateTime time, UUID inputModel, Power p, ReactivePower q) {
     /* The following classes all have a soc component as well */
-    ComparableQuantity<Dimensionless> socQuantity = data.getQuantity(SOC, PERCENT);
+    Dimensionless socQuantity = data.getQuantity(SOC, Percent::apply);
 
     if (targetClass.equals(EvResult.class)) {
       return (R) new EvResult(time, inputModel, p, q, socQuantity);

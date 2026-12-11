@@ -5,24 +5,25 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Energy;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Energy;
+import squants.energy.Power;
 
 /** An energy boundaries flexibility options result of a model (system participant or EM agent). */
 public class EnergyBoundariesFlexOptionsResult extends FlexOptionsResult {
 
   /** State of energy of the model at the given point in simulation time. */
-  private final ComparableQuantity<Energy> eState;
+  private final Energy eState;
 
   /** Minimum state of energy of the model at the given point in simulation time. */
-  private final ComparableQuantity<Energy> eMin;
+  private final Energy eMin;
 
   /** Maximum state of energy of the model at the given point in simulation time. */
-  private final ComparableQuantity<Energy> eMax;
+  private final Energy eMax;
 
   /**
    * Standard constructor for a power limit flex options result entity.
@@ -38,26 +39,26 @@ public class EnergyBoundariesFlexOptionsResult extends FlexOptionsResult {
   public EnergyBoundariesFlexOptionsResult(
       ZonedDateTime time,
       UUID inputModel,
-      ComparableQuantity<Energy> eState,
-      ComparableQuantity<Energy> eMin,
-      ComparableQuantity<Energy> eMax,
-      ComparableQuantity<Power> pMin,
-      ComparableQuantity<Power> pMax) {
+      Energy eState,
+      Energy eMin,
+      Energy eMax,
+      Power pMin,
+      Power pMax) {
     super(time, inputModel, pMin, pMax);
     this.eState = eState;
     this.eMin = eMin;
     this.eMax = eMax;
   }
 
-  public ComparableQuantity<Energy> geteState() {
+  public Energy geteState() {
     return eState;
   }
 
-  public ComparableQuantity<Energy> geteMin() {
+  public Energy geteMin() {
     return eMin;
   }
 
-  public ComparableQuantity<Energy> geteMax() {
+  public Energy geteMax() {
     return eMax;
   }
 
@@ -95,5 +96,13 @@ public class EnergyBoundariesFlexOptionsResult extends FlexOptionsResult {
   @Override
   public int hashCode() {
     return Objects.hash(super.hashCode(), eState, eMin, eMax);
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap()
+        .add("e_state", eState.toMegawattHours())
+        .add("e_min", eMin.toMegawattHours())
+        .add("e_max", eMax.toMegawattHours());
   }
 }

@@ -5,12 +5,13 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.result.ResultEntity;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /** A result depicting flexibility options of a model (system participant or EM agent). */
 public abstract class FlexOptionsResult extends ResultEntity {
@@ -20,14 +21,14 @@ public abstract class FlexOptionsResult extends ResultEntity {
    * negative, thus feed-in) at the given point in simulation time. This equates to the lower bound
    * of possible power flexibility provision.
    */
-  protected final ComparableQuantity<Power> pMin;
+  protected final Power pMin;
 
   /**
    * Maximum active power to which the operating point of the model can be increased (might be
    * negative, thus feed-in) at the given point in simulation time. This equates to upper bound of
    * possible power flexibility provision.
    */
-  protected final ComparableQuantity<Power> pMax;
+  protected final Power pMax;
 
   /**
    * Standard constructor for a flex options result entity.
@@ -37,21 +38,17 @@ public abstract class FlexOptionsResult extends ResultEntity {
    * @param pMin The minimum active power of the model at the given point in simulation time.
    * @param pMax The maximum active power of the model at the given point in simulation time.
    */
-  protected FlexOptionsResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> pMin,
-      ComparableQuantity<Power> pMax) {
+  protected FlexOptionsResult(ZonedDateTime time, UUID inputModel, Power pMin, Power pMax) {
     super(time, inputModel);
     this.pMin = pMin;
     this.pMax = pMax;
   }
 
-  public ComparableQuantity<Power> getpMin() {
+  public Power getpMin() {
     return pMin;
   }
 
-  public ComparableQuantity<Power> getpMax() {
+  public Power getpMax() {
     return pMax;
   }
 
@@ -66,5 +63,10 @@ public abstract class FlexOptionsResult extends ResultEntity {
   @Override
   public int hashCode() {
     return Objects.hash(super.hashCode(), pMin, pMax);
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add("p_min", pMin.toMegawatts()).add("p_max", pMax.toMegawatts());
   }
 }

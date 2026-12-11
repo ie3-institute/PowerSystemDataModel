@@ -5,28 +5,31 @@
 */
 package edu.ie3.datamodel.models.result.connector;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.*;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.result.ResultEntity;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Angle;
-import javax.measure.quantity.ElectricCurrent;
-import tech.units.indriya.ComparableQuantity;
+import squants.electro.ElectricCurrent;
+import squants.space.Angle;
 
 /** Abstract class to hold most 'ElectricCurrent and Angle'-mappings common to all connectors */
 public abstract class ConnectorResult extends ResultEntity {
 
   /** Electric current magnitude @ port A, normally provided in Ampere */
-  private ComparableQuantity<ElectricCurrent> iAMag;
+  private ElectricCurrent iAMag;
 
   /** Electric current angle @ Port A in degree ° */
-  private ComparableQuantity<Angle> iAAng;
+  private Angle iAAng;
 
   /** Electric current magnitude @ port B, normally provided in Ampere */
-  private ComparableQuantity<ElectricCurrent> iBMag;
+  private ElectricCurrent iBMag;
 
   /** Electric current angle @ Port B in degree ° */
-  private ComparableQuantity<Angle> iBAng;
+  private Angle iBAng;
 
   /**
    * Standard constructor with automatic uuid generation.
@@ -41,10 +44,10 @@ public abstract class ConnectorResult extends ResultEntity {
   protected ConnectorResult(
       ZonedDateTime time,
       UUID inputModel,
-      ComparableQuantity<ElectricCurrent> iAMag,
-      ComparableQuantity<Angle> iAAng,
-      ComparableQuantity<ElectricCurrent> iBMag,
-      ComparableQuantity<Angle> iBAng) {
+      ElectricCurrent iAMag,
+      Angle iAAng,
+      ElectricCurrent iBMag,
+      Angle iBAng) {
     super(time, inputModel);
     this.iAMag = iAMag;
     this.iAAng = iAAng;
@@ -52,35 +55,35 @@ public abstract class ConnectorResult extends ResultEntity {
     this.iBAng = iBAng;
   }
 
-  public ComparableQuantity<ElectricCurrent> getiAMag() {
+  public ElectricCurrent getiAMag() {
     return iAMag;
   }
 
-  public void setiAMag(ComparableQuantity<ElectricCurrent> iAMag) {
+  public void setiAMag(ElectricCurrent iAMag) {
     this.iAMag = iAMag;
   }
 
-  public ComparableQuantity<Angle> getiAAng() {
+  public Angle getiAAng() {
     return iAAng;
   }
 
-  public void setiAAng(ComparableQuantity<Angle> iAAng) {
+  public void setiAAng(Angle iAAng) {
     this.iAAng = iAAng;
   }
 
-  public ComparableQuantity<ElectricCurrent> getiBMag() {
+  public ElectricCurrent getiBMag() {
     return iBMag;
   }
 
-  public void setiBMag(ComparableQuantity<ElectricCurrent> iBMag) {
+  public void setiBMag(ElectricCurrent iBMag) {
     this.iBMag = iBMag;
   }
 
-  public ComparableQuantity<Angle> getiBAng() {
+  public Angle getiBAng() {
     return iBAng;
   }
 
-  public void setiBAng(ComparableQuantity<Angle> iBAng) {
+  public void setiBAng(Angle iBAng) {
     this.iBAng = iBAng;
   }
 
@@ -117,5 +120,14 @@ public abstract class ConnectorResult extends ResultEntity {
         + ", iBAng="
         + iBAng
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap()
+        .add(IAMAG, iAMag.toAmperes())
+        .add(IAANG, iAAng.toDegrees())
+        .add(IBMAG, iBMag.toAmperes())
+        .add(IBANG, iBAng.toDegrees());
   }
 }

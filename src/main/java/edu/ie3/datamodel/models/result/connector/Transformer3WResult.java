@@ -5,20 +5,24 @@
 */
 package edu.ie3.datamodel.models.result.connector;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.ICANG;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.ICMAG;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Angle;
-import javax.measure.quantity.ElectricCurrent;
-import tech.units.indriya.ComparableQuantity;
+import squants.electro.ElectricCurrent;
+import squants.space.Angle;
 
 public class Transformer3WResult extends TransformerResult {
 
   /** Electric current magnitude @ port C, normally provided in Ampere */
-  private ComparableQuantity<ElectricCurrent> iCMag;
+  private ElectricCurrent iCMag;
 
   /** Electric current angle @ Port C in degree ° */
-  private ComparableQuantity<Angle> iCAng;
+  private Angle iCAng;
 
   /**
    * @param time date and time when the result is produced
@@ -34,31 +38,31 @@ public class Transformer3WResult extends TransformerResult {
   public Transformer3WResult(
       ZonedDateTime time,
       UUID inputModel,
-      ComparableQuantity<ElectricCurrent> iAMag,
-      ComparableQuantity<Angle> iAAng,
-      ComparableQuantity<ElectricCurrent> iBMag,
-      ComparableQuantity<Angle> iBAng,
-      ComparableQuantity<ElectricCurrent> iCMag,
-      ComparableQuantity<Angle> iCAng,
+      ElectricCurrent iAMag,
+      Angle iAAng,
+      ElectricCurrent iBMag,
+      Angle iBAng,
+      ElectricCurrent iCMag,
+      Angle iCAng,
       int tapPos) {
     super(time, inputModel, iAMag, iAAng, iBMag, iBAng, tapPos);
     this.iCMag = iCMag;
     this.iCAng = iCAng;
   }
 
-  public ComparableQuantity<ElectricCurrent> getiCMag() {
+  public ElectricCurrent getiCMag() {
     return iCMag;
   }
 
-  public void setiCMag(ComparableQuantity<ElectricCurrent> iCMag) {
+  public void setiCMag(ElectricCurrent iCMag) {
     this.iCMag = iCMag;
   }
 
-  public ComparableQuantity<Angle> getiCAng() {
+  public Angle getiCAng() {
     return iCAng;
   }
 
-  public void setiCAng(ComparableQuantity<Angle> iCAng) {
+  public void setiCAng(Angle iCAng) {
     this.iCAng = iCAng;
   }
 
@@ -98,5 +102,10 @@ public class Transformer3WResult extends TransformerResult {
         + ", iCAng="
         + iCAng
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(ICMAG, iCMag.toAmperes()).add(ICANG, iCAng.toDegrees());
   }
 }
