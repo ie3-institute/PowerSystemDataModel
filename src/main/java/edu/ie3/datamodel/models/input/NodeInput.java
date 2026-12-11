@@ -5,6 +5,10 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.*;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.voltagelevels.VoltageLevel;
@@ -201,6 +205,16 @@ public class NodeInput extends AssetInput {
         + ", additionalInformation="
         + getAdditionalInformation()
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap()
+        .add(GEO_POSITION, geoPosition)
+        .add(SUBNET, subnet)
+        .add(SLACK, slack)
+        .add(V_TARGET, vTarget)
+        .add(VOLT_LVL, voltLvl);
   }
 
   /**

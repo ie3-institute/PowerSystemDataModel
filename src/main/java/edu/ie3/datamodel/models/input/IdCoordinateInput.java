@@ -5,6 +5,8 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.util.geo.GeoUtils;
 import java.util.Map;
 import org.locationtech.jts.geom.Point;
@@ -31,6 +33,11 @@ public sealed class IdCoordinateInput implements InputEntity {
   @Override
   public Map<String, String> getAdditionalInformation() {
     return Map.of();
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return new EntityMap();
   }
 
   /**

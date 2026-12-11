@@ -5,6 +5,10 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.ID;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -44,6 +48,11 @@ public abstract class AssetTypeInput extends UniqueInputEntity {
   @Override
   public String toString() {
     return "AssetTypeInput{" + "uuid=" + getUuid() + ", id=" + id + "}";
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(ID, id);
   }
 
   /**

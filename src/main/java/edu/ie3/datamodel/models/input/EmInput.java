@@ -5,7 +5,12 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.CONTROLLING_EM;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.CONTROL_STRATEGY;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
 import edu.ie3.datamodel.io.extractor.HasEm;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.UniqueEntity;
 import java.util.Map;
@@ -131,6 +136,13 @@ public class EmInput extends AssetInput implements HasEm {
   @Override
   public Optional<EmInput> getControllingEm() {
     return Optional.ofNullable(controllingEm);
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap()
+        .add(CONTROL_STRATEGY, controlStrategy)
+        .add(CONTROLLING_EM, getControllingEm());
   }
 
   public static class EmInputCopyBuilder extends AssetInputCopyBuilder<EmInputCopyBuilder> {

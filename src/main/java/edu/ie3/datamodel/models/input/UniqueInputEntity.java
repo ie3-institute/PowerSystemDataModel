@@ -5,6 +5,8 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.UniqueEntity;
 import java.util.Collections;
 import java.util.HashMap;
@@ -38,6 +40,11 @@ public abstract class UniqueInputEntity extends UniqueEntity implements InputEnt
   }
 
   public abstract UniqueInputEntityCopyBuilder<?> copy();
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(additionalInformation);
+  }
 
   public abstract static class UniqueInputEntityCopyBuilder<
           B extends UniqueInputEntityCopyBuilder<B>>

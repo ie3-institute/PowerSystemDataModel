@@ -21,12 +21,14 @@ import tech.units.indriya.ComparableQuantity;
  */
 public class EntityMap {
 
-  private final LinkedHashMap<String, String> map = new LinkedHashMap<>();
+  private int lastIndex = 0;
+  private final List<String> keys = new ArrayList<>();
+  private final List<String> values = new ArrayList<>();
 
   public EntityMap() {}
 
   public EntityMap(LinkedHashMap<String, String> data) {
-    data.sequencedEntrySet().forEach(e -> map.put(e.getKey(), e.getValue()));
+    data.sequencedEntrySet().forEach(e -> put(e.getKey(), e.getValue()));
   }
 
   /**
@@ -39,7 +41,7 @@ public class EntityMap {
    * @return the entity map.
    */
   public EntityMap add(String key, int value) {
-    map.put(key, String.valueOf(value));
+    put(key, String.valueOf(value));
     return this;
   }
 
@@ -53,7 +55,7 @@ public class EntityMap {
    * @return the entity map.
    */
   public EntityMap add(String key, double value) {
-    map.put(key, String.valueOf(value));
+    put(key, String.valueOf(value));
     return this;
   }
 
@@ -67,7 +69,7 @@ public class EntityMap {
    * @return the entity map.
    */
   public EntityMap add(String key, boolean value) {
-    map.put(key, String.valueOf(value));
+    put(key, String.valueOf(value));
     return this;
   }
 
@@ -80,35 +82,75 @@ public class EntityMap {
    */
   public EntityMap add(String key, Object value) throws EntityProcessorException {
     switch (value) {
-      case OperationTime time -> map.putAll(processOperationTime(time));
-      default -> map.put(key, processObject(value));
+      case Optional<?> opt -> put(key, handleOptional(opt));
+      case OperationTime time -> processOperationTime(time).forEach(this::put);
+      default -> put(key, processObject(value));
     }
+    return this;
+  }
+
+  public EntityMap add(Map<String, String> additionalInformation) {
+    TreeMap<String, String> sorted = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    sorted.putAll(additionalInformation);
+    sorted.forEach(this::putAdditional);
     return this;
   }
 
   /** Returns the header of the file as an array. */
   public String[] getHeader() {
-    return map.sequencedKeySet().toArray(String[]::new);
+    return keys.toArray(String[]::new);
   }
 
   /** Returns the values of the file as an array. */
   public String[] getValues() {
-    return map.sequencedValues().toArray(String[]::new);
+    return values.toArray(String[]::new);
   }
 
   /** Returns the map as a {@link LinkedHashMap}. */
   public LinkedHashMap<String, String> get() {
-    return new LinkedHashMap<>(map);
+    LinkedHashMap<String, String> copy = new LinkedHashMap<>();
+    int size = keys.size();
+    for (int i = 0; i < size; i++) {
+      copy.put(keys.get(i), values.get(i));
+    }
+    return copy;
   }
 
   // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
   // helper methods
 
+  private void putAdditional(String key, String value) {
+    keys.add(key);
+    values.add(String.valueOf(value));
+  }
+
+  private void put(String key, String value) {
+    keys.add(lastIndex, key);
+    values.add(lastIndex, String.valueOf(value));
+    lastIndex++;
+  }
+
   private static final Set<String> directConversion =
       Set.of("UUID", "Integer", "Double", "String", "DayOfWeek", "Season", "ChargingPointType");
 
+  private static final Set<String> nullable = Set.of("EmInput", "OperatorInput");
+
+  private String handleOptional(Optional<?> optional) throws EntityProcessorException {
+    if (optional.isEmpty()) {
+      return "";
+    }
+
+    return processObject(optional.get());
+  }
+
   private <O> String processObject(O obj) throws EntityProcessorException {
-    if (directConversion.contains(obj.getClass().getSimpleName())) {
+    String className = obj.getClass().getSimpleName();
+
+    if (nullable.contains(className)) {
+      return "";
+    }
+
+    if (directConversion.contains(className)) {
       return obj.toString();
     }
 
@@ -130,8 +172,8 @@ public class EntityMap {
    */
   private Map<String, String> processOperationTime(OperationTime operationTime) {
     Map<String, String> res = new HashMap<>();
-    operationTime.getStartDate().ifPresent(s -> res.put(OPERATES_FROM, processZonedDateTime(s)));
-    operationTime.getEndDate().ifPresent(e -> res.put(OPERATES_UNTIL, processZonedDateTime(e)));
+    res.put(OPERATES_FROM, operationTime.getStartDate().map(this::processZonedDateTime).orElse(""));
+    res.put(OPERATES_UNTIL, operationTime.getEndDate().map(this::processZonedDateTime).orElse(""));
     return res;
   }
 

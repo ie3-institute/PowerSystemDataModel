@@ -5,6 +5,9 @@
 */
 package edu.ie3.datamodel.models;
 
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.naming.FieldNamingStrategy;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.io.Serializable;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,6 +48,11 @@ public abstract class UniqueEntity implements Entity, Uniqueness, Serializable {
   @Override
   public String toString() {
     return "UniqueEntity{" + "uuid=" + uuid + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return new EntityMap().add(FieldNamingStrategy.UUID_FIELD, uuid);
   }
 
   /**

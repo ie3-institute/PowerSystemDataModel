@@ -5,9 +5,15 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.ID;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.OPERATOR;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.Operable;
 import edu.ie3.datamodel.models.OperationTime;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Describes a grid asset under the assumption that every asset could be operable */
@@ -89,6 +95,13 @@ public abstract class AssetInput extends UniqueInputEntity implements Operable {
         + ", operationTime="
         + operationTime
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    Optional<OperatorInput> o =
+        operator.getId().equals("NO_OPERATOR_ASSIGNED") ? Optional.empty() : Optional.of(operator);
+    return super.asMap().add(ID, id).add(OPERATOR, o).add("", operationTime);
   }
 
   /**

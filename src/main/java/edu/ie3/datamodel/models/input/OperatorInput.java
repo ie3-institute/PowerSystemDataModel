@@ -5,6 +5,10 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.ID;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -74,6 +78,11 @@ public class OperatorInput extends UniqueInputEntity {
         + ", additionalInformation="
         + getAdditionalInformation()
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(ID, id);
   }
 
   /**

@@ -5,7 +5,11 @@
 */
 package edu.ie3.datamodel.models.input;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.*;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
 import edu.ie3.datamodel.io.extractor.HasNodes;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.OperationTime;
 import java.util.*;
 
@@ -178,6 +182,11 @@ public class MeasurementUnitInput extends AssetInput implements HasNodes {
         + ", additionalInformation="
         + getAdditionalInformation()
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(NODE, node).add(V_MAG, vMag).add(V_ANG, vAng).add(P, p).add(Q, q);
   }
 
   @Override
