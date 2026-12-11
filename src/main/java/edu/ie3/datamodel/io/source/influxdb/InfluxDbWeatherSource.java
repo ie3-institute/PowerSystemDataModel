@@ -26,6 +26,7 @@ import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.tuple.Pair;
 import org.influxdb.InfluxDB;
 import org.influxdb.dto.Query;
 import org.influxdb.dto.QueryResult;
@@ -68,12 +69,13 @@ public class InfluxDbWeatherSource extends WeatherSource {
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForTimeInterval(timeInterval);
       QueryResult queryResult = session.query(new Query(query));
-      Set<TimeBasedValue<WeatherValue>> timeBasedValues =
-          toWeatherValues(queryResult).collect(Collectors.toSet());
+      List<TimeBasedValue<WeatherValue>> timeBasedValues = toWeatherValues(queryResult).toList();
+
       if (timeBasedValues.isEmpty()) {
         throw new NoDataException(
             "No weather data found for the given time interval: " + timeInterval);
       }
+
       return mapWeatherValuesToIds(timeBasedValues);
     }
   }
@@ -126,18 +128,23 @@ public class InfluxDbWeatherSource extends WeatherSource {
     try (InfluxDB session = connector.getSession()) {
       String query = createQueryStringForTimeKeysAfter(time);
       QueryResult queryResult = session.query(new Query(query));
-      Set<TimeBasedValue<WeatherValue>> timeBasedValues =
-          toWeatherValues(queryResult).collect(Collectors.toSet());
 
-      return mapWeatherValuesToIds(timeBasedValues).entrySet().stream()
-          .collect(
-              Collectors.toMap(
-                  Map.Entry::getKey,
-                  e ->
-                      e.getValue().getEntries().stream()
-                          .map(TimeBasedValue::getTime)
-                          .sorted()
-                          .toList()));
+      /* Collecting the time keys directly spares building a time series per coordinate id */
+      List<Pair<Integer, ZonedDateTime>> timeKeys = new ArrayList<>();
+
+      for (TimeBasedValue<WeatherValue> timeBasedValue : toWeatherValues(queryResult).toList()) {
+        OptionalInt coordinateId = timeBasedValue.getValue().getCoordinateId();
+
+        if (coordinateId.isEmpty()) {
+          log.warn(
+              "Skipping time key at {} because its coordinate id is unknown",
+              timeBasedValue.getTime());
+        } else {
+          timeKeys.add(Pair.of(coordinateId.getAsInt(), timeBasedValue.getTime()));
+        }
+      }
+
+      return groupTime(timeKeys.stream());
     }
   }
 
