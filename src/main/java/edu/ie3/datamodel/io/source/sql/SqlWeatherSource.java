@@ -24,7 +24,6 @@ import java.sql.Array;
 import java.sql.Timestamp;
 import java.time.ZonedDateTime;
 import java.util.*;
-import org.locationtech.jts.geom.Point;
 
 /** SQL source for weather data */
 public class SqlWeatherSource extends WeatherSource {
@@ -97,7 +96,7 @@ public class SqlWeatherSource extends WeatherSource {
   }
 
   @Override
-  public Map<Point, IndividualTimeSeries<WeatherValue>> getWeather(
+  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
       ClosedInterval<ZonedDateTime> timeInterval) throws NoDataException, SourceException {
     List<TimeBasedValue<WeatherValue>> timeBasedValues =
         buildTimeBasedValues(
@@ -112,31 +111,13 @@ public class SqlWeatherSource extends WeatherSource {
       throw new NoDataException(
           "No weather data found for the given time interval: " + timeInterval);
     }
-    return mapWeatherValuesToPoints(timeBasedValues);
+    return mapWeatherValuesToIds(timeBasedValues);
   }
 
   @Override
-  public Map<Point, IndividualTimeSeries<WeatherValue>> getWeather(
-      ClosedInterval<ZonedDateTime> timeInterval, Collection<Point> coordinates)
+  public Map<Integer, IndividualTimeSeries<WeatherValue>> getWeather(
+      ClosedInterval<ZonedDateTime> timeInterval, Collection<Integer> coordinateIds)
       throws SourceException, NoDataException {
-
-    if (coordinates.isEmpty())
-      throw new NoDataException("No coordinates provided for weather data query.");
-
-    Map<Point, Integer> knownCoordinates = new HashMap<>();
-    for (Point c : coordinates) {
-      idCoordinateSource.getId(c).ifPresent(id -> knownCoordinates.put(c, id));
-    }
-
-    List<Point> unknownCoordinates =
-        coordinates.stream().filter(c -> !knownCoordinates.containsKey(c)).toList();
-
-    if (!unknownCoordinates.isEmpty())
-      log.warn(
-          "Unable to find coordinate IDs for the following coordinates, skipping: {}",
-          unknownCoordinates);
-
-    Set<Integer> coordinateIds = new HashSet<>(knownCoordinates.values());
 
     List<TimeBasedValue<WeatherValue>> timeBasedValues =
         buildTimeBasedValues(
@@ -152,24 +133,19 @@ public class SqlWeatherSource extends WeatherSource {
                 }));
 
     return validateAndWarnMissing(
-        mapWeatherValuesToPoints(timeBasedValues), coordinates, timeInterval);
+        mapWeatherValuesToIds(timeBasedValues), coordinateIds, timeInterval);
   }
 
   @Override
-  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, Point coordinate)
+  public TimeBasedValue<WeatherValue> getWeather(ZonedDateTime date, int coordinateId)
       throws SourceException, NoDataException {
-    Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
-    if (coordinateId.isEmpty()) {
-      throw new NoDataException("No coordinate ID found for the given point: " + coordinate);
-    }
-
     List<TimeBasedValue<WeatherValue>> timeBasedValues =
         buildTimeBasedValues(
             weatherFactory,
             dataSource.executeQuery(
                 queryTimeAndCoordinate,
                 ps -> {
-                  ps.setInt(1, coordinateId.get());
+                  ps.setInt(1, coordinateId);
                   ps.setTimestamp(2, Timestamp.from(date.toInstant()));
                 }));
 
@@ -186,15 +162,15 @@ public class SqlWeatherSource extends WeatherSource {
             dataSource.executeQuery(
                 queryLastBeforeAndCoordinate,
                 ps -> {
-                  ps.setInt(1, coordinateId.get());
+                  ps.setInt(1, coordinateId);
                   ps.setTimestamp(2, Timestamp.from(date.toInstant()));
                 }));
 
-    return applyFallbackOrThrow(date, coordinate, fallbackValues);
+    return applyFallbackOrThrow(date, coordinateId, fallbackValues);
   }
 
   @Override
-  public Map<Point, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time)
+  public Map<Integer, List<ZonedDateTime>> getTimeKeysAfter(ZonedDateTime time)
       throws SourceException {
     return toTimeKeys(
         dataSource.executeQuery(
@@ -203,19 +179,13 @@ public class SqlWeatherSource extends WeatherSource {
   }
 
   @Override
-  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, Point coordinate)
+  public List<ZonedDateTime> getTimeKeysAfter(ZonedDateTime time, int coordinateId)
       throws SourceException {
-    Optional<Integer> coordinateId = idCoordinateSource.getId(coordinate);
-    if (coordinateId.isEmpty()) {
-      log.warn("Unable to match coordinate {} to a coordinate ID", coordinate);
-      return Collections.emptyList();
-    }
-
     return dataSource
         .executeQuery(
             getQueryTimeKeysAfterAndCoordinate,
             ps -> {
-              ps.setInt(1, coordinateId.get());
+              ps.setInt(1, coordinateId);
               ps.setTimestamp(2, Timestamp.from(time.toInstant()));
             })
         .map(fieldMap -> weatherFactory.extractTime(fieldMap))
