@@ -17,7 +17,6 @@ import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessor
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessorKey
 import edu.ie3.datamodel.io.source.sql.SqlDataSource
 import edu.ie3.datamodel.models.OperationTime
-import edu.ie3.datamodel.models.StandardUnits
 import edu.ie3.datamodel.models.input.NodeInput
 import edu.ie3.datamodel.models.input.OperatorInput
 import edu.ie3.datamodel.models.input.system.PvInput
@@ -32,18 +31,19 @@ import edu.ie3.datamodel.models.value.Value
 import edu.ie3.test.common.*
 import edu.ie3.test.helper.TestContainerHelper
 import edu.ie3.util.TimeUtil
+import edu.ie3.util.quantities.QuantityUtils
+import edu.ie3.util.quantities.energy.ReactivePower
 import org.testcontainers.containers.Container
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.spock.Testcontainers
 import org.testcontainers.utility.MountableFile
 import spock.lang.Shared
 import spock.lang.Specification
+import squants.energy.Energy
+import squants.energy.Power
 import tech.units.indriya.quantity.Quantities
 
 import java.sql.SQLException
-import javax.measure.Quantity
-import javax.measure.quantity.Energy
-import javax.measure.quantity.Power
 
 @Testcontainers
 class SqlSinkTest extends Specification implements TestContainerHelper, TimeSeriesTestData {
@@ -112,19 +112,19 @@ class SqlSinkTest extends Specification implements TestContainerHelper, TimeSeri
         namingStrategy,
         connector)
     UUID inputModel = UUID.fromString("22bea5fc-2cb2-4c61-beb9-b476e0107f52")
-    Quantity<Power> p = Quantities.getQuantity(10, StandardUnits.ACTIVE_POWER_IN)
-    Quantity<Power> q = Quantities.getQuantity(10, StandardUnits.REACTIVE_POWER_IN)
+    Power p = QuantityUtils.kilowatt(10)
+    ReactivePower q = QuantityUtils.kilovar(10)
     PvResult pvResult = new PvResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
     WecResult wecResult = new WecResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
     EvcsResult evcsResult = new EvcsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
     EmResult emResult = new EmResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
 
-    Quantity<Power> pRef = Quantities.getQuantity(5.1, StandardUnits.ACTIVE_POWER_RESULT)
-    Quantity<Power> pMin = Quantities.getQuantity(-6, StandardUnits.ACTIVE_POWER_RESULT)
-    Quantity<Power> pMax = Quantities.getQuantity(6, StandardUnits.ACTIVE_POWER_RESULT)
-    Quantity<Energy> eState = Quantities.getQuantity(0.01, StandardUnits.ENERGY_RESULT)
-    Quantity<Energy> eMin = Quantities.getQuantity(-0.05, StandardUnits.ENERGY_RESULT)
-    Quantity<Energy> eMax = Quantities.getQuantity(0.06, StandardUnits.ENERGY_RESULT)
+    Power pRef = QuantityUtils.megawatt(5.1)
+    Power pMin = QuantityUtils.megawatt(-6)
+    Power pMax = QuantityUtils.megawatt(6)
+    Energy eState = QuantityUtils.megawattHour(0.01)
+    Energy eMin = QuantityUtils.megawattHour(-0.05)
+    Energy eMax = QuantityUtils.megawattHour(0.06)
     PowerLimitFlexOptionsResult powerLimitFlexOptionsResult = new PowerLimitFlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, pRef, pMin, pMax)
     EnergyBoundariesFlexOptionsResult energyBoundariesFlexOptionsResult = new EnergyBoundariesFlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, eState, eMin, eMax, pMin, pMax)
 

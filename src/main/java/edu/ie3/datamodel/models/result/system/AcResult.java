@@ -5,10 +5,10 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /** Represents calculation results of a {@link edu.ie3.datamodel.models.input.system.AcInput} */
 public class AcResult extends SystemParticipantWithHeatResult {
@@ -22,12 +22,7 @@ public class AcResult extends SystemParticipantWithHeatResult {
    * @param q reactive power output normally provided in MVAr
    * @param qDot provided heat energy
    */
-  public AcResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q,
-      ComparableQuantity<Power> qDot) {
+  public AcResult(ZonedDateTime time, UUID inputModel, Power p, ReactivePower q, Power qDot) {
     super(time, inputModel, p, q, qDot);
   }
 

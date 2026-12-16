@@ -16,6 +16,7 @@ import edu.ie3.datamodel.io.connectors.SqlConnector;
 import edu.ie3.datamodel.io.extractor.Extractor;
 import edu.ie3.datamodel.io.extractor.NestedEntity;
 import edu.ie3.datamodel.io.naming.DatabaseNamingStrategy;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.io.processor.EntityProcessor;
 import edu.ie3.datamodel.io.processor.ProcessorProvider;
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessorKey;
@@ -211,16 +212,29 @@ public class SqlSink {
       List<C> entities, Class<C> cls, DbGridMetadata identifier, boolean ignoreConflict)
       throws SQLException {
     try {
-      String[] headerElements = processorProvider.getHeaderElements(cls);
+      List<EntityMap> entityMaps = new ArrayList<>();
+
+      if (ResultEntity.class.isAssignableFrom(cls)) {
+        for (Entity e : entities) {
+          entityMaps.add(e.asMap());
+        }
+      } else {
+        for (Entity e : entities) {
+          entityMaps.add(new EntityMap(processorProvider.handleEntity(e).getOrThrow()));
+        }
+      }
+
+      String[] headerElements = entityMaps.getFirst().getHeader();
+
       String query =
           basicInsertQueryValuesGrid(
               schemaName, databaseNamingStrategy.getEntityName(cls).orElseThrow(), headerElements);
       query =
           query
               + createInsertQueryBodyIgnoreConflict(
-                  entities, headerElements, identifier, ignoreConflict);
+                  entityMaps, headerElements, identifier, ignoreConflict);
       connector.executeUpdate(query);
-    } catch (ProcessorProviderException e) {
+    } catch (ProcessorProviderException | EntityProcessorException e) {
       log.error("Exception occurred during processor request: ", e);
     }
   }
@@ -328,9 +342,11 @@ public class SqlSink {
    * assumed that all entities are from the same class C.
    */
   private <C extends Entity> String createInsertQueryBodyIgnoreConflict(
-      List<C> entities, String[] headerElements, DbGridMetadata identifier, boolean ignoreConflict)
+      List<EntityMap> entities,
+      String[] headerElements,
+      DbGridMetadata identifier,
+      boolean ignoreConflict)
       throws ProcessorProviderException {
-    Set<LinkedHashMap<String, String>> entityFieldData = processorProvider.handleEntities(entities);
     String suffix;
     if (ignoreConflict) {
       suffix = "\nON CONFLICT (uuid) DO NOTHING;";
@@ -340,8 +356,9 @@ public class SqlSink {
     String queryBody = "";
     queryBody =
         queryBody
-            + entityFieldData.stream()
-                .map(data -> queryValueLine(sqlEntityFieldData(data), headerElements, identifier))
+            + entities.stream()
+                .map(data ->
+                    queryValueLine(sqlEntityFieldData(data.get()), headerElements, identifier))
                 .collect(Collectors.joining(",\n", "", suffix));
     return queryBody;
   }

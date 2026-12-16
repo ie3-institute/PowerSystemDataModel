@@ -7,8 +7,7 @@ package edu.ie3.datamodel.models.result.thermal;
 
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /**
  * Represents calculation results of a {@link
@@ -23,7 +22,7 @@ public abstract class ThermalSinkResult extends ThermalUnitResult {
    * @param inputModel uuid of the input model that produces the result
    * @param qDot thermal heat demand of the sink
    */
-  protected ThermalSinkResult(ZonedDateTime time, UUID inputModel, ComparableQuantity<Power> qDot) {
+  protected ThermalSinkResult(ZonedDateTime time, UUID inputModel, Power qDot) {
     super(time, inputModel, qDot);
   }
 }

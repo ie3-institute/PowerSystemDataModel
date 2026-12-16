@@ -5,24 +5,13 @@
  */
 package edu.ie3.datamodel.io.sink
 
-import static edu.ie3.util.quantities.PowerSystemUnits.DEGREE_GEOM
-import static edu.ie3.util.quantities.PowerSystemUnits.KILOVOLTAMPERE
-import static tech.units.indriya.unit.Units.METRE
-import static tech.units.indriya.unit.Units.PERCENT
-
 import edu.ie3.datamodel.io.naming.FileNamingStrategy
 import edu.ie3.datamodel.io.processor.ProcessorProvider
 import edu.ie3.datamodel.io.processor.input.InputEntityProcessor
-import edu.ie3.datamodel.io.processor.result.ResultEntityProcessor
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessor
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessorKey
 import edu.ie3.datamodel.models.OperationTime
-import edu.ie3.datamodel.models.StandardUnits
-import edu.ie3.datamodel.models.input.EmInput
-import edu.ie3.datamodel.models.input.NodeInput
-import edu.ie3.datamodel.models.input.OperatorInput
-import edu.ie3.datamodel.models.input.SoilLayer
-import edu.ie3.datamodel.models.input.SoilType
+import edu.ie3.datamodel.models.input.*
 import edu.ie3.datamodel.models.input.connector.LineInput
 import edu.ie3.datamodel.models.input.connector.Transformer2WInput
 import edu.ie3.datamodel.models.input.connector.type.CableTypeInput
@@ -47,16 +36,16 @@ import edu.ie3.datamodel.models.value.Value
 import edu.ie3.test.common.*
 import edu.ie3.util.TimeUtil
 import edu.ie3.util.io.FileIOUtils
+import edu.ie3.util.quantities.QuantityUtils
+import edu.ie3.util.quantities.energy.ReactivePower
 import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.GeometryFactory
 import spock.lang.Shared
 import spock.lang.Specification
-import tech.units.indriya.quantity.Quantities
+import squants.energy.Energy
+import squants.energy.Power
 
 import java.nio.file.Path
-import javax.measure.Quantity
-import javax.measure.quantity.Energy
-import javax.measure.quantity.Power
 
 class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
 
@@ -116,13 +105,6 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     given:
     CsvFileSink csvFileSink = new CsvFileSink(testBaseFolderPath,
         new ProcessorProvider([
-          new ResultEntityProcessor(PvResult),
-          new ResultEntityProcessor(WecResult),
-          new ResultEntityProcessor(EvResult),
-          new ResultEntityProcessor(EvcsResult),
-          new ResultEntityProcessor(EmResult),
-          new ResultEntityProcessor(PowerLimitFlexOptionsResult),
-          new ResultEntityProcessor(EnergyBoundariesFlexOptionsResult),
           new InputEntityProcessor(Transformer2WInput),
           new InputEntityProcessor(NodeInput),
           new InputEntityProcessor(EvcsInput),
@@ -142,19 +124,19 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
         ",")
 
     UUID inputModel = UUID.fromString("22bea5fc-2cb2-4c61-beb9-b476e0107f52")
-    Quantity<Power> p = Quantities.getQuantity(10, StandardUnits.ACTIVE_POWER_IN)
-    Quantity<Power> q = Quantities.getQuantity(10, StandardUnits.REACTIVE_POWER_IN)
+    Power p = QuantityUtils.kilowatt(10)
+    ReactivePower q = QuantityUtils.kilovar(10)
     PvResult pvResult = new PvResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
     WecResult wecResult = new WecResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
     EvcsResult evcsResult = new EvcsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
     EmResult emResult = new EmResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, p, q)
 
-    Quantity<Power> pRef = Quantities.getQuantity(5.1, StandardUnits.ACTIVE_POWER_RESULT)
-    Quantity<Power> pMin = Quantities.getQuantity(-6, StandardUnits.ACTIVE_POWER_RESULT)
-    Quantity<Power> pMax = Quantities.getQuantity(6, StandardUnits.ACTIVE_POWER_RESULT)
-    Quantity<Energy> eState = Quantities.getQuantity(0.01, StandardUnits.ENERGY_RESULT)
-    Quantity<Energy> eMin = Quantities.getQuantity(-0.05, StandardUnits.ENERGY_RESULT)
-    Quantity<Energy> eMax = Quantities.getQuantity(0.06, StandardUnits.ENERGY_RESULT)
+    Power pRef = QuantityUtils.megawatt(5.1)
+    Power pMin = QuantityUtils.megawatt(-6)
+    Power pMax = QuantityUtils.megawatt(6)
+    Energy eState = QuantityUtils.megawattHour(0.01)
+    Energy eMin = QuantityUtils.megawattHour(-0.05)
+    Energy eMax = QuantityUtils.megawattHour(0.06)
     PowerLimitFlexOptionsResult powerLimitFlexOptionsResult = new PowerLimitFlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, pRef, pMin, pMax)
     EnergyBoundariesFlexOptionsResult energyBoundariesFlexOptionsResult = new EnergyBoundariesFlexOptionsResult(TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"), inputModel, eState, eMin, eMax, pMin, pMax)
 
@@ -204,17 +186,15 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
   def "A valid CsvFileSink persists every element of a bulk of entities of the same type"() {
     given: "more elements than the common pool has threads, so the parallel path is actually used"
     CsvFileSink csvFileSink = new CsvFileSink(testBaseFolderPath,
-        new ProcessorProvider([
-          new ResultEntityProcessor(PvResult)
-        ], [:] as Map),
+        new ProcessorProvider([], [:] as Map),
         new FileNamingStrategy(),
         ",")
     def results = (1..500).collect { i ->
       new PvResult(
           TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"),
           UUID.randomUUID(),
-          Quantities.getQuantity(i as double, StandardUnits.ACTIVE_POWER_RESULT),
-          Quantities.getQuantity(i as double, StandardUnits.REACTIVE_POWER_RESULT))
+          QuantityUtils.megawatt(i as double),
+          QuantityUtils.megavar(i as double))
     }
 
     when:
@@ -233,10 +213,7 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
   def "A valid CsvFileSink writes the head line of a file exactly once"() {
     given: "entities of two types, so two writers are initialised concurrently"
     CsvFileSink csvFileSink = new CsvFileSink(testBaseFolderPath,
-        new ProcessorProvider([
-          new ResultEntityProcessor(PvResult),
-          new ResultEntityProcessor(WecResult)
-        ], [:] as Map),
+        new ProcessorProvider([], [:] as Map),
         new FileNamingStrategy(),
         ",")
     def results = (1..200).collect { i ->
@@ -244,13 +221,13 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
           new PvResult(
           TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"),
           UUID.randomUUID(),
-          Quantities.getQuantity(i as double, StandardUnits.ACTIVE_POWER_RESULT),
-          Quantities.getQuantity(i as double, StandardUnits.REACTIVE_POWER_RESULT)) :
+          QuantityUtils.megawatt(i as double),
+          QuantityUtils.megavar(i as double)) :
           new WecResult(
           TimeUtil.withDefaults.toZonedDateTime("2020-01-30T17:26:44Z"),
           UUID.randomUUID(),
-          Quantities.getQuantity(i as double, StandardUnits.ACTIVE_POWER_RESULT),
-          Quantities.getQuantity(i as double, StandardUnits.REACTIVE_POWER_RESULT))
+          QuantityUtils.megawatt(i as double),
+          QuantityUtils.megavar(i as double))
     }
 
     when:
@@ -322,12 +299,12 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
         new CosPhiFixed("cosPhiFixed:{(0.0,0.95)}"),
         SystemParticipantTestData.emInput,
         0.2,
-        Quantities.getQuantity(-8.926613807678223, DEGREE_GEOM),
-        Quantities.getQuantity(95d, PERCENT),
-        Quantities.getQuantity(41.01871871948242, DEGREE_GEOM),
+        QuantityUtils.asDegreeGeom(-8.926613807678223),
+        QuantityUtils.asPercent(95d),
+        QuantityUtils.asDegreeGeom(41.01871871948242),
         0.8999999761581421,
         1,
-        Quantities.getQuantity(25d, KILOVOLTAMPERE),
+        QuantityUtils.asKiloVoltAmpere(25d),
         0.95
     )
 
@@ -356,12 +333,12 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
         new CosPhiFixed("cosPhiFixed:{(0.0,0.95)}"),
         Mock(EmInput),
         0.2,
-        Quantities.getQuantity(-8.926613807678223, DEGREE_GEOM),
-        Quantities.getQuantity(95d, PERCENT),
-        Quantities.getQuantity(41.01871871948242, DEGREE_GEOM),
+        QuantityUtils.asDegreeGeom(-8.926613807678223),
+        QuantityUtils.asPercent(95d),
+        QuantityUtils.asDegreeGeom(41.01871871948242),
         0.8999999761581421,
         1,
-        Quantities.getQuantity(25d, KILOVOLTAMPERE),
+        QuantityUtils.asKiloVoltAmpere(25d),
         0.95
     )
 
@@ -417,8 +394,8 @@ class CsvFileSinkTest extends Specification implements TimeSeriesTestData {
     def soilLayer = new SoilLayer(
         UUID.randomUUID(),
         new GeometryFactory().createPolygon(coordinates),
-        Quantities.getQuantity(0d, METRE),
-        Quantities.getQuantity(-1d, METRE),
+        QuantityUtils.asMetre(0d),
+        QuantityUtils.asMetre(-1d),
         soilType.uuid)
     def grid = SampleJointGrid.grid().copy()
         .soilData(new SoilData(Set.of(soilType), Set.of(soilLayer)))

@@ -8,7 +8,6 @@ package edu.ie3.datamodel.io.processor;
 import edu.ie3.datamodel.exceptions.EntityProcessorException;
 import edu.ie3.datamodel.io.factory.typeinput.json.CableTypeJsonCodec;
 import edu.ie3.datamodel.io.naming.FieldNamingStrategy;
-import edu.ie3.datamodel.io.processor.result.ResultEntityProcessor;
 import edu.ie3.datamodel.models.OperationTime;
 import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.UniqueEntity;
@@ -21,7 +20,6 @@ import edu.ie3.datamodel.models.input.system.characteristic.CharacteristicInput;
 import edu.ie3.datamodel.models.input.system.type.evcslocation.EvcsLocationType;
 import edu.ie3.datamodel.models.profile.LoadProfile;
 import edu.ie3.datamodel.models.profile.PowerProfileKey;
-import edu.ie3.datamodel.models.result.CongestionResult;
 import edu.ie3.datamodel.models.voltagelevels.VoltageLevel;
 import edu.ie3.datamodel.utils.Try;
 import edu.ie3.datamodel.utils.Try.Failure;
@@ -319,8 +317,6 @@ public abstract class Processor<T> {
           "ReactivePowerCharacteristic",
           "CharacteristicInput" ->
           resultStringBuilder.append(((CharacteristicInput<?, ?>) methodReturnObject).serialize());
-      case "InputModelType" ->
-          resultStringBuilder.append(((CongestionResult.InputModelType) methodReturnObject).type);
       case "PowerProfileKey" ->
           resultStringBuilder.append(((PowerProfileKey) methodReturnObject).serialize());
       case "ArrayList", "List" ->
@@ -396,8 +392,7 @@ public abstract class Processor<T> {
    * handle active power p different for {@link edu.ie3.datamodel.models.result.ResultEntity}s and
    * {@link edu.ie3.datamodel.models.input.system.SystemParticipantInput}s Hence from the
    * generalized method {@link #handleQuantity(Quantity, String)}, this allows for the specific
-   * handling of child implementations. See the implementation @ {@link ResultEntityProcessor} for
-   * details.
+   * handling of child implementations.
    *
    * @param quantity the quantity that should be processed
    * @param fieldName the field name the quantity is set to
@@ -415,7 +410,7 @@ public abstract class Processor<T> {
    * @return the resulting string of a OperationTime attribute value for the provided field or an
    *     empty string when an invalid field name is provided
    */
-  protected String processOperationTime(OperationTime operationTime, String fieldName) {
+  static String processOperationTime(OperationTime operationTime, String fieldName) {
     StringBuilder resultStringBuilder = new StringBuilder();
 
     if (fieldName.equalsIgnoreCase(OPERATES_FROM))
@@ -438,7 +433,7 @@ public abstract class Processor<T> {
    * @param zonedDateTime representation of the ZonedDateTime
    * @return ISO 8601 conform string representation of the ZonedDateTime
    */
-  protected String processZonedDateTime(ZonedDateTime zonedDateTime) {
+  static String processZonedDateTime(ZonedDateTime zonedDateTime) {
     return TimeUtil.withDefaults.toString(zonedDateTime);
   }
 

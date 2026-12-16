@@ -5,6 +5,11 @@
 */
 package edu.ie3.datamodel.models.result;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.INPUT_MODEL;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.TIME;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.Entity;
 import java.time.ZonedDateTime;
 import java.util.Objects;
@@ -62,5 +67,15 @@ public abstract class ResultEntity implements Entity {
   @Override
   public String toString() {
     return "ResultEntity{time=" + time + '}';
+  }
+
+  /**
+   * Method to convert this object into a map.
+   *
+   * @return an entity map
+   * @throws EntityProcessorException - if something went wrong during processing
+   */
+  public EntityMap asMap() throws EntityProcessorException {
+    return new EntityMap().add(TIME, time).add(INPUT_MODEL, inputModel);
   }
 }

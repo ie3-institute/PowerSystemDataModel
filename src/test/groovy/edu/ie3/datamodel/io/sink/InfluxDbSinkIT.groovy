@@ -5,7 +5,6 @@
  */
 package edu.ie3.datamodel.io.sink
 
-
 import edu.ie3.datamodel.io.connectors.InfluxDbConnector
 import edu.ie3.datamodel.io.naming.EntityPersistenceNamingStrategy
 import edu.ie3.datamodel.io.naming.FileNamingStrategy
@@ -22,6 +21,7 @@ import edu.ie3.datamodel.models.value.PValue
 import edu.ie3.datamodel.models.value.Value
 import edu.ie3.datamodel.models.voltagelevels.GermanVoltageLevelUtils
 import edu.ie3.util.TimeUtil
+import edu.ie3.util.quantities.QuantityUtils
 import org.influxdb.dto.Query
 import org.testcontainers.containers.InfluxDBContainer
 import org.testcontainers.spock.Testcontainers
@@ -68,10 +68,10 @@ class InfluxDbSinkIT extends Specification {
     given:
     def lineResult1 = new LineResult(ZonedDateTime.of(2020, 5, 3, 14, 18, 0, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(1.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        Quantities.getQuantity(1.23d, StandardUnits.ELECTRIC_CURRENT_ANGLE),
-        Quantities.getQuantity(20.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        null)
+        QuantityUtils.ampere(1.13d),
+        QuantityUtils.degreeGeom(1.23d),
+        QuantityUtils.ampere(20.13d),
+        QuantityUtils.degreeGeom(1.23d))
     when:
     sink.persist(lineResult1)
     sink.flush()
@@ -91,33 +91,33 @@ class InfluxDbSinkIT extends Specification {
     given:
     def lineResult1 = new LineResult(ZonedDateTime.of(2020, 5, 3, 14, 18, 0, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(1.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        Quantities.getQuantity(1.23d, StandardUnits.ELECTRIC_CURRENT_ANGLE),
-        Quantities.getQuantity(20.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        null)
+        QuantityUtils.ampere(1.13d),
+        QuantityUtils.degreeGeom(1.23d),
+        QuantityUtils.ampere(20.13d),
+        QuantityUtils.degreeGeom(1.23d))
     def lineResult2 = new LineResult(ZonedDateTime.of(2020, 5, 3, 14, 18, 30, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(1.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        Quantities.getQuantity(1.23d, StandardUnits.ELECTRIC_CURRENT_ANGLE),
-        Quantities.getQuantity(20.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        null)
+        QuantityUtils.ampere(1.13d),
+        QuantityUtils.degreeGeom(1.23d),
+        QuantityUtils.ampere(20.13d),
+        QuantityUtils.degreeGeom(1.23d))
     def lineResult3 = new LineResult(ZonedDateTime.of(2020, 5, 3, 14, 19, 0, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(1.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        Quantities.getQuantity(1.23d, StandardUnits.ELECTRIC_CURRENT_ANGLE),
-        Quantities.getQuantity(20.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        null)
+        QuantityUtils.ampere(1.13d),
+        QuantityUtils.degreeGeom(1.23d),
+        QuantityUtils.ampere(20.13d),
+        QuantityUtils.degreeGeom(1.23d))
     def chpResult1 = new ChpResult(ZonedDateTime.of(2020, 5, 3, 14, 18, 0, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(42.24, StandardUnits.ACTIVE_POWER_RESULT),
-        Quantities.getQuantity(-42.24, StandardUnits.REACTIVE_POWER_RESULT),
-        Quantities.getQuantity(1.01, StandardUnits.Q_DOT_RESULT)
+        QuantityUtils.megawatt(42.24),
+        QuantityUtils.megavar(-42.24),
+        QuantityUtils.megawatt(1.01)
     )
     def chpResult2 = new ChpResult(ZonedDateTime.of(2020, 5, 3, 14, 19, 0, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(24.42, StandardUnits.ACTIVE_POWER_RESULT),
-        Quantities.getQuantity(-24.42, StandardUnits.REACTIVE_POWER_RESULT),
-        Quantities.getQuantity(1.01, StandardUnits.Q_DOT_RESULT))
+        QuantityUtils.megawatt(24.42),
+        QuantityUtils.megavar(-24.42),
+        QuantityUtils.megawatt(1.01))
     def entities = [
       lineResult1,
       lineResult2,
@@ -174,12 +174,11 @@ class InfluxDbSinkIT extends Specification {
     given:
     def lineResult1 = new LineResult(ZonedDateTime.of(2020, 5, 3, 14, 18, 0, 0, ZoneId.of("UTC")),
         UUID.randomUUID(),
-        Quantities.getQuantity(1.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        Quantities.getQuantity(1.23d, StandardUnits.ELECTRIC_CURRENT_ANGLE),
-        Quantities.getQuantity(20.13d, StandardUnits.ELECTRIC_CURRENT_MAGNITUDE),
-        null)
-    TimeBasedValue<PValue> p1 = new TimeBasedValue(ZonedDateTime.of(2020, 5, 3, 14, 18, 0, 0, ZoneId.of("UTC")),
-        new PValue(Quantities.getQuantity(5d, StandardUnits.ACTIVE_POWER_IN)))
+        QuantityUtils.ampere(1.13d),
+        QuantityUtils.degreeGeom(1.23d),
+        QuantityUtils.ampere(20.13d),
+        QuantityUtils.degreeGeom(1.23d))
+    TimeBasedValue<PValue> p1 = new TimeBasedValue(ZonedDateTime.of(2020, 5, 3, 14, 18, 0, 0, ZoneId.of("UTC")), new PValue(QuantityUtils.asKiloWatt(5d)))
     IndividualTimeSeries<PValue> timeSeries = new IndividualTimeSeries(UUID.randomUUID(), [p1] as Set<TimeBasedValue>)
 
     def sinkWithEmptyNamingStrategy = new InfluxDbSink(connector, new EmptyFileNamingStrategy())
@@ -237,13 +236,13 @@ class InfluxDbSinkIT extends Specification {
     def iBMagStr = fieldMap.get("iBMag")
     def iBAngStr = fieldMap.get("iBAng")
     if(iAMagStr == null || iAMagStr.empty) lineResult.getiAMag() == null
-    else Double.parseDouble(iAMagStr) == lineResult.getiAMag().getValue()
+    else Double.parseDouble(iAMagStr) == lineResult.getiAMag().value()
     if(iAAngStr == null || iAAngStr.empty) lineResult.getiAAng() == null
-    else Double.parseDouble(iAAngStr) == lineResult.getiAAng().getValue()
+    else Double.parseDouble(iAAngStr) == lineResult.getiAAng().value()
     if(iBMagStr == null || iBMagStr.empty) lineResult.getiBMag() == null
-    else Double.parseDouble(iBMagStr) == lineResult.getiBMag().getValue()
+    else Double.parseDouble(iBMagStr) == lineResult.getiBMag().value()
     if(iBAngStr == null || iBAngStr.empty) lineResult.getiBAng() == null
-    else Double.parseDouble(iBAngStr) == lineResult.getiBAng().getValue()
+    else Double.parseDouble(iBAngStr) == lineResult.getiBAng().value()
   }
 
 
@@ -253,9 +252,9 @@ class InfluxDbSinkIT extends Specification {
     def pStr = fieldMap.get("p")
     def qStr = fieldMap.get("q")
     if(pStr == null || pStr.empty) chpResult.getP() == null
-    else Double.parseDouble(pStr) == chpResult.getP().getValue()
+    else Double.parseDouble(pStr) == chpResult.getP().value()
     if(qStr == null || qStr.empty) chpResult.getQ() == null
-    else Double.parseDouble(qStr) == chpResult.getQ().getValue()
+    else Double.parseDouble(qStr) == chpResult.getQ().value()
   }
 
   static def mapMatchesTimeBasedValue(Map<String, String> fieldMap, TimeBasedValue<PValue> pVal) {

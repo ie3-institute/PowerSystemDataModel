@@ -5,22 +5,25 @@
 */
 package edu.ie3.datamodel.models.result.thermal;
 
-import edu.ie3.datamodel.models.StandardUnits;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.GROUND_TEMPERATURE;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.LINE_SEGMENT_TEMPERATURE;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.result.ResultEntity;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Temperature;
-import tech.units.indriya.ComparableQuantity;
+import squants.thermal.Temperature;
 
 /** Represents calculation results of a thermal line segment. */
 public class ThermalLineSegmentResult extends ResultEntity {
 
   /** Temperature of the thermal line segment in standard units. */
-  private final ComparableQuantity<Temperature> lineSegmentTemperature;
+  private final Temperature lineSegmentTemperature;
 
   /** Ground temperature in standard units. */
-  private final ComparableQuantity<Temperature> groundTemperature;
+  private final Temperature groundTemperature;
 
   /**
    * Creates a new thermal line segment result.
@@ -33,24 +36,24 @@ public class ThermalLineSegmentResult extends ResultEntity {
   public ThermalLineSegmentResult(
       ZonedDateTime dateTime,
       UUID lineSegmentUuid,
-      ComparableQuantity<Temperature> lineSegmentTemperature,
-      ComparableQuantity<Temperature> groundTemperature) {
+      Temperature lineSegmentTemperature,
+      Temperature groundTemperature) {
     super(dateTime, lineSegmentUuid);
-    this.lineSegmentTemperature = lineSegmentTemperature.to(StandardUnits.TEMPERATURE);
-    this.groundTemperature = groundTemperature.to(StandardUnits.TEMPERATURE);
+    this.lineSegmentTemperature = lineSegmentTemperature;
+    this.groundTemperature = groundTemperature;
   }
 
   /**
    * @return the temperature of the thermal line segment in standard units
    */
-  public ComparableQuantity<Temperature> getLineSegmentTemperature() {
+  public Temperature getLineSegmentTemperature() {
     return lineSegmentTemperature;
   }
 
   /**
    * @return the ground temperature in standard units
    */
-  public ComparableQuantity<Temperature> getGroundTemperature() {
+  public Temperature getGroundTemperature() {
     return groundTemperature;
   }
 
@@ -83,5 +86,12 @@ public class ThermalLineSegmentResult extends ResultEntity {
         + ", groundTemperature="
         + groundTemperature
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap()
+        .add(LINE_SEGMENT_TEMPERATURE, lineSegmentTemperature.toCelsiusDegrees())
+        .add(GROUND_TEMPERATURE, groundTemperature.toCelsiusDegrees());
   }
 }
