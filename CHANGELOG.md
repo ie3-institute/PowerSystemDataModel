@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed validation of EV fields [#1818](https://github.com/ie3-institute/PowerSystemDataModel/issues/1818)
 - Assert Spock conditions in tests that were silently skipped inside closures, loops, `if` and `try` blocks [#1828](https://github.com/ie3-institute/PowerSystemDataModel/issues/1828)
 
+### Changed
+- Write the elements of a `CsvFileSink` class wise and flush once per class [#182](https://github.com/ie3-institute/PowerSystemDataModel/issues/182)
+
 ## [9.3.0] - 2026-10-29
 
 ### Added
