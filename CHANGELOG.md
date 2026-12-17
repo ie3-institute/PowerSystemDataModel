@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed validation of EV fields [#1818](https://github.com/ie3-institute/PowerSystemDataModel/issues/1818)
 
 ### Changed
+- Allow multiple EVCS location types in `location_types` and document quoting for comma-delimited CSV files [#1817](https://github.com/ie3-institute/PowerSystemDataModel/issues/1817)
 - Write the elements of a `CsvFileSink` class wise and flush once per class [#182](https://github.com/ie3-institute/PowerSystemDataModel/issues/182)
 
 ## [9.3.0] - 2026-10-29
