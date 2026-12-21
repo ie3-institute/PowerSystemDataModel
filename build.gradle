@@ -68,7 +68,7 @@ dependencies {
   implementation 'org.locationtech.jts.io:jts-io-common:1.20.0'
 
   // parsing json
-  api 'tools.jackson.core:jackson-databind:3.3.0'
+  api 'tools.jackson.core:jackson-databind:3.3.1'
 
   // Graphs
   implementation 'org.jgrapht:jgrapht-core:1.5.3'
@@ -101,7 +101,7 @@ dependencies {
 
   // Databases
   implementation 'org.influxdb:influxdb-java:2.25'
-  implementation 'com.couchbase.client:java-client:3.13.1'
+  implementation 'com.couchbase.client:java-client:3.13.2'
   runtimeOnly 'org.postgresql:postgresql:42.7.15' // postgresql jdbc driver required during runtime
 
   implementation 'commons-io:commons-io:2.22.0' // I/O functionalities
