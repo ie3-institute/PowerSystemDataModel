@@ -171,6 +171,21 @@ class CsvIdCoordinateSourceCosmoIT extends Specification implements CsvTestDataM
     actualDistances == expectedDistances
   }
 
+  def "The CsvIdCoordinateSource returns the nearest n coordinates without altering itself" () {
+    given: "fewer requested coordinates than the source holds, so the search radius is narrowed"
+    def n = 2
+    def basePoint = GeoUtils.buildPoint(39.617162, 1.438029)
+    def knownCoordinate = GeoUtils.buildPoint(39.602772, 1.279336)
+
+    when:
+    def actualDistances = source.getNearestCoordinates(basePoint, n)
+
+    then: "the nearest ones come back and the source still answers afterwards"
+    actualDistances.size() == n
+    source.allCoordinates.size() == 4
+    source.getId(knownCoordinate) == Optional.of(106580)
+  }
+
   def "The CsvIdCoordinateSource will return no coordinates if no coordinates are in the given radius" () {
     given:
     def n = 5

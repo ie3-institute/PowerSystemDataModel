@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Consider time zone in BDEW load profiles [#1813](https://github.com/ie3-institute/PowerSystemDataModel/issues/1813)
 - Fixed transitive dependency inclusion [#1826](https://github.com/ie3-institute/PowerSystemDataModel/issues/1826)
 - Fixed validation of EV fields [#1818](https://github.com/ie3-institute/PowerSystemDataModel/issues/1818)
+- Keep `CsvIdCoordinateSource` intact when looking up the nearest coordinates [#1848](https://github.com/ie3-institute/PowerSystemDataModel/issues/1848)
 
 ### Changed
 - Write the elements of a `CsvFileSink` class wise and flush once per class [#182](https://github.com/ie3-institute/PowerSystemDataModel/issues/182)
