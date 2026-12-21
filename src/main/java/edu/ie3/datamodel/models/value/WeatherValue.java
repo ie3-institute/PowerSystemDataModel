@@ -6,6 +6,10 @@
 package edu.ie3.datamodel.models.value;
 
 import edu.ie3.util.quantities.interfaces.Irradiance;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -26,8 +30,11 @@ public sealed class WeatherValue implements Value {
    * <p>Not part of the persisted output: {@link
    * edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessor} explicitly ignores this field
    * when it collects the fields to persist.
+   *
+   * <p>{@link OptionalInt} is not serializable, so the field is transient and is written and read
+   * by {@link #writeObject(ObjectOutputStream)} and {@link #readObject(ObjectInputStream)}.
    */
-  private final OptionalInt coordinateId;
+  private transient OptionalInt coordinateId;
 
   /** solar irradiance values for this coordinate */
   private final SolarIrradianceValue solarIrradiance;
@@ -180,6 +187,21 @@ public sealed class WeatherValue implements Value {
    */
   public OptionalInt getCoordinateId() {
     return coordinateId;
+  }
+
+  // custom serialization (needed for the coordinate id)
+
+  @Serial
+  private void writeObject(ObjectOutputStream out) throws IOException {
+    out.defaultWriteObject();
+    out.writeBoolean(coordinateId.isPresent());
+    if (coordinateId.isPresent()) out.writeInt(coordinateId.getAsInt());
+  }
+
+  @Serial
+  private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+    in.defaultReadObject();
+    this.coordinateId = in.readBoolean() ? OptionalInt.of(in.readInt()) : OptionalInt.empty();
   }
 
   public SolarIrradianceValue getSolarIrradiance() {
