@@ -138,10 +138,11 @@ public class CsvIdCoordinateSource extends IdCoordinateSource {
 
   @Override
   public List<CoordinateDistance> getNearestCoordinates(Point coordinate, int n) {
-    Set<Point> points = coordinateToId.keySet();
+    /* The key set is a view of the mapping, so it must not be altered here */
+    Collection<Point> points = coordinateToId.keySet();
 
     if (idToCoordinate.size() > n) {
-      ArrayList<Point> foundPoints = new ArrayList<>();
+      List<Point> foundPoints = new ArrayList<>();
       ComparableQuantity<Length> distance = Quantities.getQuantity(10000, Units.METRE);
 
       // extends the search radius until n points are found
@@ -155,9 +156,8 @@ public class CsvIdCoordinateSource extends IdCoordinateSource {
             .forEach(foundPoints::add);
       }
 
-      // replaces all point with smaller size of found points
-      points.clear();
-      points.addAll(foundPoints);
+      // continues with the smaller set of found points
+      points = foundPoints;
     }
 
     return calculateCoordinateDistances(coordinate, n, points);
