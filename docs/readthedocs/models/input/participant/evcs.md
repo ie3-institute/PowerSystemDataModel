@@ -55,9 +55,9 @@ station and has some limitations outlined below.
      -
      - Rated power factor
 
-   * - locationType
+   * - locationTypes
      -
-     - [Charging station location types](#location-types) 
+     - List of [charging station location types](#location-types) describing the station's uses.
      
    * - v2gSupport
      - Boolean
@@ -225,6 +225,11 @@ be in kVA!
 
 Evcs location types describe the type of charging location of a charging station. Parsing of these types is case-insensitive
 and underscores and minuses are ignored, that means "charginghubtown" is parsed as type {code}`CHARGING_HUB_TOWN`.
+The `locationTypes` list can contain multiple uses for the same station, for example
+`[CUSTOMER_PARKING, WORK]` for a store car park also used by employees. The input field
+`location_types` accepts a single type such as `HOME`, or comma-separated types with optional
+brackets such as `[CUSTOMER_PARKING, WORK]`. When using a comma-delimited CSV, quote a
+multi-type value so it remains one field: `"[CUSTOMER_PARKING, WORK]"`.
 
 ```{list-table}
    :widths: auto
