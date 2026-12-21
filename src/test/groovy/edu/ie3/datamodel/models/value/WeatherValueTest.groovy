@@ -52,6 +52,30 @@ class WeatherValueTest extends Specification {
     weatherValue(coordinate, OptionalInt.empty()).coordinateId == OptionalInt.empty()
   }
 
+  def "A WeatherValue keeps its coordinate id across serialization"() {
+    given:
+    def withId = weatherValue(coordinate, OptionalInt.of(193186))
+    def withoutId = weatherValue(coordinate, OptionalInt.empty())
+
+    when:
+    def restoredWithId = roundTrip(withId)
+    def restoredWithoutId = roundTrip(withoutId)
+
+    then: "the field is transient, so it has to be written and read explicitly"
+    restoredWithId.coordinateId == OptionalInt.of(193186)
+    restoredWithoutId.coordinateId == OptionalInt.empty()
+    restoredWithId == withId
+    restoredWithoutId == withoutId
+  }
+
+  private static WeatherValue roundTrip(WeatherValue value) {
+    def bytes = new ByteArrayOutputStream()
+    new ObjectOutputStream(bytes).withCloseable { it.writeObject(value) }
+    return new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray())).withCloseable {
+      it.readObject() as WeatherValue
+    }
+  }
+
   def "The coordinate id of a WeatherValue takes part in equals and hashCode"() {
     given:
     def first = weatherValue(coordinate, OptionalInt.of(193186))
