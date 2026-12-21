@@ -6,13 +6,13 @@
 package edu.ie3.datamodel.io.factory.result;
 
 import edu.ie3.datamodel.io.factory.FieldMap;
-import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.result.NodeResult;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Angle;
-import javax.measure.quantity.Dimensionless;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.Each;
+import squants.space.Angle;
+import squants.space.Degrees;
 
 public class NodeResultFactory extends ResultEntityFactory<NodeResult, NodeResult> {
 
@@ -22,9 +22,8 @@ public class NodeResultFactory extends ResultEntityFactory<NodeResult, NodeResul
 
   @Override
   protected NodeResult buildModel(FieldMap data, ZonedDateTime time, UUID inputModel) {
-    ComparableQuantity<Dimensionless> vMagValue =
-        data.getQuantity(V_MAG, StandardUnits.VOLTAGE_MAGNITUDE);
-    ComparableQuantity<Angle> vAngValue = data.getQuantity(V_ANG, StandardUnits.VOLTAGE_ANGLE);
+    Dimensionless vMagValue = data.getQuantity(V_MAG, Each::apply);
+    Angle vAngValue = data.getQuantity(V_ANG, Degrees::apply);
 
     return new NodeResult(time, inputModel, vMagValue, vAngValue);
   }

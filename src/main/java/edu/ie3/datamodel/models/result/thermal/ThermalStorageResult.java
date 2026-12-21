@@ -5,13 +5,15 @@
 */
 package edu.ie3.datamodel.models.result.thermal;
 
-import edu.ie3.datamodel.models.StandardUnits;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.ENERGY;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Energy;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Energy;
+import squants.energy.Power;
 
 /**
  * Represents calculation results of {@link
@@ -19,7 +21,7 @@ import tech.units.indriya.ComparableQuantity;
  */
 public abstract class ThermalStorageResult extends ThermalUnitResult {
   /** Currently stored energy */
-  private ComparableQuantity<Energy> energy;
+  private Energy energy;
 
   /**
    * Constructs the result with
@@ -29,21 +31,17 @@ public abstract class ThermalStorageResult extends ThermalUnitResult {
    * @param energy Currently stored energy
    * @param qDot Heat power flowing into (&gt; 0) or coming from (&lt; 0) the storage
    */
-  protected ThermalStorageResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Energy> energy,
-      ComparableQuantity<Power> qDot) {
+  protected ThermalStorageResult(ZonedDateTime time, UUID inputModel, Energy energy, Power qDot) {
     super(time, inputModel, qDot);
-    this.energy = energy.to(StandardUnits.ENERGY_RESULT);
+    this.energy = energy;
   }
 
-  public ComparableQuantity<Energy> getEnergy() {
+  public Energy getEnergy() {
     return energy;
   }
 
-  public void setEnergy(ComparableQuantity<Energy> energy) {
-    this.energy = energy.to(StandardUnits.ENERGY_RESULT);
+  public void setEnergy(Energy energy) {
+    this.energy = energy;
   }
 
   @Override
@@ -72,5 +70,10 @@ public abstract class ThermalStorageResult extends ThermalUnitResult {
         + ", energy="
         + energy
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(ENERGY, energy.toMegawattHours());
   }
 }

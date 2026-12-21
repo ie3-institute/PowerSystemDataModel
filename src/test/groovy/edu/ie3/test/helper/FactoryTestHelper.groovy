@@ -5,6 +5,7 @@
  */
 package edu.ie3.test.helper
 
+import edu.ie3.datamodel.utils.SquantsFcn
 import edu.ie3.util.TimeUtil
 import org.locationtech.jts.io.geojson.GeoJsonReader
 import tech.units.indriya.quantity.Quantities
@@ -17,6 +18,10 @@ trait FactoryTestHelper {
 
   static getQuant(String parameter, Unit unit) {
     return Quantities.getQuantity(Double.parseDouble(parameter), unit)
+  }
+
+  static getQuant(String parameter, SquantsFcn fcn) {
+    return fcn.apply(Double.parseDouble(parameter))
   }
 
   static getGeometry(String value) {

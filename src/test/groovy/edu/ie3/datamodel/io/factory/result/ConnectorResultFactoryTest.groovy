@@ -7,7 +7,6 @@ package edu.ie3.datamodel.io.factory.result
 
 import edu.ie3.datamodel.exceptions.FactoryException
 import edu.ie3.datamodel.io.factory.FieldMap
-import edu.ie3.datamodel.models.StandardUnits
 import edu.ie3.datamodel.models.result.connector.ConnectorResult
 import edu.ie3.datamodel.models.result.connector.LineResult
 import edu.ie3.datamodel.models.result.connector.Transformer2WResult
@@ -15,6 +14,8 @@ import edu.ie3.datamodel.models.result.connector.Transformer3WResult
 import edu.ie3.datamodel.utils.Try
 import edu.ie3.test.helper.FactoryTestHelper
 import spock.lang.Specification
+import squants.electro.Amperes
+import squants.space.Degrees
 
 class ConnectorResultFactoryTest extends Specification implements FactoryTestHelper {
 
@@ -61,10 +62,10 @@ class ConnectorResultFactoryTest extends Specification implements FactoryTestHel
     ((ConnectorResult) result.data.get()).with {
       time == TIME_UTIL.toZonedDateTime(parameter["time"])
       inputModel == UUID.fromString(parameter["inputModel"])
-      iAAng == getQuant(parameter["iAAng"], StandardUnits.ELECTRIC_CURRENT_ANGLE)
-      iAMag == getQuant(parameter["iAMag"], StandardUnits.ELECTRIC_CURRENT_MAGNITUDE)
-      iBAng == getQuant(parameter["iBAng"], StandardUnits.ELECTRIC_CURRENT_ANGLE)
-      iBMag == getQuant(parameter["iBMag"], StandardUnits.ELECTRIC_CURRENT_MAGNITUDE)
+      iAAng == getQuant(parameter["iAAng"], Degrees::apply)
+      iAMag == getQuant(parameter["iAMag"], Amperes::apply)
+      iBAng == getQuant(parameter["iBAng"], Degrees::apply)
+      iBMag == getQuant(parameter["iBMag"], Amperes::apply)
     }
 
     if (result.data.get().getClass() == Transformer2WResult) {
@@ -74,8 +75,8 @@ class ConnectorResultFactoryTest extends Specification implements FactoryTestHel
     if (result.data.get().getClass() == Transformer3WResult) {
       Transformer3WResult transformer3WResult = ((Transformer3WResult) result.data.get())
       transformer3WResult.tapPos == Integer.parseInt(parameter["tapPos"])
-      transformer3WResult.iCAng == getQuant(parameter["iCAng"], StandardUnits.ELECTRIC_CURRENT_ANGLE)
-      transformer3WResult.iCMag == getQuant(parameter["iCMag"], StandardUnits.ELECTRIC_CURRENT_MAGNITUDE)
+      transformer3WResult.iCAng == getQuant(parameter["iCAng"], Degrees::apply)
+      transformer3WResult.iCMag == getQuant(parameter["iCMag"], Amperes::apply)
     }
 
 

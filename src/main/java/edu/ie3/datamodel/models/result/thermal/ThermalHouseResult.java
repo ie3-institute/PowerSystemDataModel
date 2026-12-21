@@ -5,18 +5,18 @@
 */
 package edu.ie3.datamodel.models.result.thermal;
 
-import edu.ie3.datamodel.models.StandardUnits;
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import javax.measure.quantity.Temperature;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
+import squants.thermal.Temperature;
 
 /** Represents the results of {@link edu.ie3.datamodel.models.input.thermal.ThermalHouseInput} */
 public class ThermalHouseResult extends ThermalSinkResult {
   /** Indoor room temperature of the house */
-  private ComparableQuantity<Temperature> indoorTemperature;
+  private Temperature indoorTemperature;
 
   /**
    * Standard constructor which includes auto generation of the resulting output models uuid.
@@ -27,20 +27,17 @@ public class ThermalHouseResult extends ThermalSinkResult {
    * @param indoorTemperature Indoor room temperature
    */
   public ThermalHouseResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> qDot,
-      ComparableQuantity<Temperature> indoorTemperature) {
+      ZonedDateTime time, UUID inputModel, Power qDot, Temperature indoorTemperature) {
     super(time, inputModel, qDot);
-    this.indoorTemperature = indoorTemperature.to(StandardUnits.TEMPERATURE);
+    this.indoorTemperature = indoorTemperature;
   }
 
-  public ComparableQuantity<Temperature> getIndoorTemperature() {
+  public Temperature getIndoorTemperature() {
     return indoorTemperature;
   }
 
-  public void setIndoorTemperature(ComparableQuantity<Temperature> indoorTemperature) {
-    this.indoorTemperature = indoorTemperature.to(StandardUnits.TEMPERATURE);
+  public void setIndoorTemperature(Temperature indoorTemperature) {
+    this.indoorTemperature = indoorTemperature;
   }
 
   @Override
@@ -69,5 +66,10 @@ public class ThermalHouseResult extends ThermalSinkResult {
         + ", indoorTemperature="
         + indoorTemperature
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add("indoor_temperature", indoorTemperature.toCelsiusDegrees());
   }
 }

@@ -6,13 +6,13 @@
 package edu.ie3.datamodel.io.factory.result;
 
 import edu.ie3.datamodel.io.factory.FieldMap;
-import edu.ie3.datamodel.models.StandardUnits;
 import edu.ie3.datamodel.models.result.system.EnergyBoundariesFlexOptionsResult;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Energy;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Energy;
+import squants.energy.MegawattHours;
+import squants.energy.Megawatts;
+import squants.energy.Power;
 
 public class EnergyBoundariesFlexOptionsResultFactory
     extends ResultEntityFactory<
@@ -25,11 +25,11 @@ public class EnergyBoundariesFlexOptionsResultFactory
   @Override
   protected EnergyBoundariesFlexOptionsResult buildModel(
       FieldMap data, ZonedDateTime time, UUID inputModel) {
-    ComparableQuantity<Energy> eState = data.getQuantity(E_STATE, StandardUnits.ENERGY_RESULT);
-    ComparableQuantity<Energy> eMin = data.getQuantity(E_MIN, StandardUnits.ENERGY_RESULT);
-    ComparableQuantity<Energy> eMax = data.getQuantity(E_MAX, StandardUnits.ENERGY_RESULT);
-    ComparableQuantity<Power> pMin = data.getQuantity(P_MIN, StandardUnits.ACTIVE_POWER_RESULT);
-    ComparableQuantity<Power> pMax = data.getQuantity(P_MAX, StandardUnits.ACTIVE_POWER_RESULT);
+    Energy eState = data.getQuantity(E_STATE, MegawattHours::apply);
+    Energy eMin = data.getQuantity(E_MIN, MegawattHours::apply);
+    Energy eMax = data.getQuantity(E_MAX, MegawattHours::apply);
+    Power pMin = data.getQuantity(P_MIN, Megawatts::apply);
+    Power pMax = data.getQuantity(P_MAX, Megawatts::apply);
 
     return new EnergyBoundariesFlexOptionsResult(time, inputModel, eState, eMin, eMax, pMin, pMax);
   }

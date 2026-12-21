@@ -6,10 +6,10 @@
 package edu.ie3.datamodel.models.result.system;
 
 import edu.ie3.datamodel.models.input.EmInput;
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /** Represents calculation results of an {@link EmInput} */
 public class EmResult extends SystemParticipantResult {
@@ -22,11 +22,7 @@ public class EmResult extends SystemParticipantResult {
    * @param p active power output normally provided in MW
    * @param q reactive power output normally provided in MVAr
    */
-  public EmResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q) {
+  public EmResult(ZonedDateTime time, UUID inputModel, Power p, ReactivePower q) {
     super(time, inputModel, p, q);
   }
 

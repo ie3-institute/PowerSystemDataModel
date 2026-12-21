@@ -8,12 +8,10 @@ package edu.ie3.datamodel.io.processor;
 import edu.ie3.datamodel.exceptions.EntityProcessorException;
 import edu.ie3.datamodel.exceptions.ProcessorProviderException;
 import edu.ie3.datamodel.io.processor.input.InputEntityProcessor;
-import edu.ie3.datamodel.io.processor.result.ResultEntityProcessor;
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessor;
 import edu.ie3.datamodel.io.processor.timeseries.TimeSeriesProcessorKey;
 import edu.ie3.datamodel.models.Entity;
 import edu.ie3.datamodel.models.input.InputEntity;
-import edu.ie3.datamodel.models.result.ResultEntity;
 import edu.ie3.datamodel.models.timeseries.TimeSeries;
 import edu.ie3.datamodel.models.timeseries.TimeSeriesEntry;
 import edu.ie3.datamodel.models.value.Value;
@@ -48,7 +46,7 @@ public class ProcessorProvider {
 
   /** Get an instance of this class with all existing entity processors */
   public ProcessorProvider() throws EntityProcessorException {
-    this.entityProcessors = init(allEntityProcessors());
+    this.entityProcessors = init(allInputEntityProcessors());
     this.timeSeriesProcessors = allTimeSeriesProcessors();
   }
 
@@ -262,10 +260,7 @@ public class ProcessorProvider {
    */
   public static Collection<EntityProcessor<? extends Entity>> allEntityProcessors()
       throws EntityProcessorException {
-    Collection<EntityProcessor<? extends Entity>> resultingProcessors = new ArrayList<>();
-    resultingProcessors.addAll(allInputEntityProcessors());
-    resultingProcessors.addAll(allResultEntityProcessors());
-    return resultingProcessors;
+    return new ArrayList<>(allInputEntityProcessors());
   }
 
   /**
@@ -278,20 +273,6 @@ public class ProcessorProvider {
     Collection<EntityProcessor<? extends Entity>> resultingProcessors = new ArrayList<>();
     for (Class<? extends InputEntity> cls : InputEntityProcessor.eligibleEntityClasses) {
       resultingProcessors.add(new InputEntityProcessor(cls));
-    }
-    return resultingProcessors;
-  }
-
-  /**
-   * Build a collection of all result processors
-   *
-   * @return a collection of all result processors
-   */
-  public static Collection<EntityProcessor<? extends Entity>> allResultEntityProcessors()
-      throws EntityProcessorException {
-    Collection<EntityProcessor<? extends Entity>> resultingProcessors = new ArrayList<>();
-    for (Class<? extends ResultEntity> cls : ResultEntityProcessor.eligibleEntityClasses) {
-      resultingProcessors.add(new ResultEntityProcessor(cls));
     }
     return resultingProcessors;
   }

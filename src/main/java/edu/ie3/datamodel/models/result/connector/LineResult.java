@@ -7,9 +7,8 @@ package edu.ie3.datamodel.models.result.connector;
 
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Angle;
-import javax.measure.quantity.ElectricCurrent;
-import tech.units.indriya.ComparableQuantity;
+import squants.electro.ElectricCurrent;
+import squants.space.Angle;
 
 /**
  * Represents calculation results of a {@link edu.ie3.datamodel.models.input.connector.LineInput}
@@ -28,10 +27,10 @@ public class LineResult extends ConnectorResult {
   public LineResult(
       ZonedDateTime time,
       UUID inputModel,
-      ComparableQuantity<ElectricCurrent> iAMag,
-      ComparableQuantity<Angle> iAAng,
-      ComparableQuantity<ElectricCurrent> iBMag,
-      ComparableQuantity<Angle> iBAng) {
+      ElectricCurrent iAMag,
+      Angle iAAng,
+      ElectricCurrent iBMag,
+      Angle iBAng) {
     super(time, inputModel, iAMag, iAAng, iBMag, iBAng);
   }
 

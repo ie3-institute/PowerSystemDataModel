@@ -5,21 +5,26 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.P;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.Q;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import edu.ie3.datamodel.models.result.ResultEntity;
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /** Abstract class that holds values common to all other result entities */
 public abstract class SystemParticipantResult extends ResultEntity {
 
   /** active power output normally provided in MW */
-  private ComparableQuantity<Power> p;
+  private Power p;
 
   /** reactive power output normally provided in MVAr */
-  private ComparableQuantity<Power> q;
+  private ReactivePower q;
 
   /**
    * @param time date and time when the result is produced
@@ -27,11 +32,7 @@ public abstract class SystemParticipantResult extends ResultEntity {
    * @param p active power output normally provided in MW
    * @param q reactive power output normally provided in MVAr
    */
-  protected SystemParticipantResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q) {
+  protected SystemParticipantResult(ZonedDateTime time, UUID inputModel, Power p, ReactivePower q) {
     super(time, inputModel);
     this.p = p;
     this.q = q;
@@ -43,11 +44,11 @@ public abstract class SystemParticipantResult extends ResultEntity {
    *
    * @return Active power output in MW.
    */
-  public ComparableQuantity<Power> getP() {
+  public Power getP() {
     return p;
   }
 
-  public void setP(ComparableQuantity<Power> p) {
+  public void setP(Power p) {
     this.p = p;
   }
 
@@ -57,11 +58,11 @@ public abstract class SystemParticipantResult extends ResultEntity {
    *
    * @return Reactive power output in MVAr.
    */
-  public ComparableQuantity<Power> getQ() {
+  public ReactivePower getQ() {
     return q;
   }
 
-  public void setQ(ComparableQuantity<Power> q) {
+  public void setQ(ReactivePower q) {
     this.q = q;
   }
 
@@ -91,5 +92,10 @@ public abstract class SystemParticipantResult extends ResultEntity {
         + ", q="
         + q
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(P, p.toMegawatts()).add(Q, q.toMegavars());
   }
 }

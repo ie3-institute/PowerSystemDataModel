@@ -7,20 +7,15 @@ package edu.ie3.datamodel.models.result.thermal;
 
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import javax.measure.quantity.Dimensionless;
-import javax.measure.quantity.Energy;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.energy.Energy;
+import squants.energy.Power;
 
 /** Represents the results of Cylindrical Storage */
 public class CylindricalStorageResult extends AbstractThermalStorageResult {
 
   public CylindricalStorageResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Energy> energy,
-      ComparableQuantity<Power> qDot,
-      ComparableQuantity<Dimensionless> fillLevel) {
+      ZonedDateTime time, UUID inputModel, Energy energy, Power qDot, Dimensionless fillLevel) {
     super(time, inputModel, energy, qDot, fillLevel);
   }
 }

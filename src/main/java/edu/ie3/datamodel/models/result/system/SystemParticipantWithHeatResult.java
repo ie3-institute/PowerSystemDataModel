@@ -5,16 +5,20 @@
 */
 package edu.ie3.datamodel.models.result.system;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.Q_DOT;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
+import edu.ie3.util.quantities.energy.ReactivePower;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Power;
-import tech.units.indriya.ComparableQuantity;
+import squants.energy.Power;
 
 /** Abstract class that holds values common to result entities having heat result */
 public abstract class SystemParticipantWithHeatResult extends SystemParticipantResult {
   /** The thermal power output normally provided in MW */
-  private final ComparableQuantity<Power> qDot;
+  private final Power qDot;
 
   /**
    * @param time date and time when the result is produced
@@ -24,11 +28,7 @@ public abstract class SystemParticipantWithHeatResult extends SystemParticipantR
    * @param qDot thermal power output normally provided in MW
    */
   protected SystemParticipantWithHeatResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Power> p,
-      ComparableQuantity<Power> q,
-      ComparableQuantity<Power> qDot) {
+      ZonedDateTime time, UUID inputModel, Power p, ReactivePower q, Power qDot) {
     super(time, inputModel, p, q);
     this.qDot = qDot;
   }
@@ -39,7 +39,7 @@ public abstract class SystemParticipantWithHeatResult extends SystemParticipantR
    *
    * @return Thermal power output in MW.
    */
-  public ComparableQuantity<Power> getqDot() {
+  public Power getqDot() {
     return qDot;
   }
 
@@ -71,5 +71,10 @@ public abstract class SystemParticipantWithHeatResult extends SystemParticipantR
         + ", qDot="
         + getqDot()
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(Q_DOT, qDot.toMegawatts());
   }
 }

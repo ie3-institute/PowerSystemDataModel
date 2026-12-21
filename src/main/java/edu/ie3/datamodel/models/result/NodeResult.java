@@ -5,21 +5,25 @@
 */
 package edu.ie3.datamodel.models.result;
 
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.V_ANG;
+import static edu.ie3.datamodel.io.naming.FieldNamingStrategy.V_MAG;
+
+import edu.ie3.datamodel.exceptions.EntityProcessorException;
+import edu.ie3.datamodel.io.processor.EntityMap;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import javax.measure.quantity.Angle;
-import javax.measure.quantity.Dimensionless;
-import tech.units.indriya.ComparableQuantity;
+import squants.Dimensionless;
+import squants.space.Angle;
 
 /** Represents calculation results of a {@link edu.ie3.datamodel.models.input.NodeInput} */
 public class NodeResult extends ResultEntity {
 
   /** Voltage magnitude @ this node in p.u. */
-  private ComparableQuantity<Dimensionless> vMag;
+  private Dimensionless vMag;
 
   /** Voltage angle @ this node in degree */
-  private ComparableQuantity<Angle> vAng;
+  private Angle vAng;
 
   /**
    * Standard constructor which includes auto generation of the resulting output models uuid.
@@ -29,29 +33,25 @@ public class NodeResult extends ResultEntity {
    * @param vMag voltage magnitude @ this node in p.u.
    * @param vAng voltage angle @ this node in degree
    */
-  public NodeResult(
-      ZonedDateTime time,
-      UUID inputModel,
-      ComparableQuantity<Dimensionless> vMag,
-      ComparableQuantity<Angle> vAng) {
+  public NodeResult(ZonedDateTime time, UUID inputModel, Dimensionless vMag, Angle vAng) {
     super(time, inputModel);
     this.vMag = vMag;
     this.vAng = vAng;
   }
 
-  public ComparableQuantity<Dimensionless> getvMag() {
+  public Dimensionless getvMag() {
     return vMag;
   }
 
-  public void setvMag(ComparableQuantity<Dimensionless> vMag) {
+  public void setvMag(Dimensionless vMag) {
     this.vMag = vMag;
   }
 
-  public ComparableQuantity<Angle> getvAng() {
+  public Angle getvAng() {
     return vAng;
   }
 
-  public void setvAng(ComparableQuantity<Angle> vAng) {
+  public void setvAng(Angle vAng) {
     this.vAng = vAng;
   }
 
@@ -81,5 +81,10 @@ public class NodeResult extends ResultEntity {
         + ", vAng="
         + vAng
         + '}';
+  }
+
+  @Override
+  public EntityMap asMap() throws EntityProcessorException {
+    return super.asMap().add(V_MAG, vMag.toEach()).add(V_ANG, vAng.toDegrees());
   }
 }
