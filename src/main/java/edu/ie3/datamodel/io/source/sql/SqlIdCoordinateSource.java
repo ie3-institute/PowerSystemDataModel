@@ -237,13 +237,13 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
 
   /**
    * Creates a basic query to retrieve an id for a given point with the following pattern: <br>
-   * {@code <base query> WHERE <point column> = ST_Point( ?, ?);}
+   * {@code <base query> WHERE <point column> = ST_SetSRID(ST_Point( ?, ?), 4326);}
    *
    * @param pointColumn the name of the column holding the geometry information
    * @return the query string
    */
   private String createQueryForId(String pointColumn) {
-    return basicQuery + WHERE + pointColumn + " = ST_Point( ?, ?); ";
+    return basicQuery + WHERE + pointColumn + " = ST_SetSRID(ST_Point( ?, ?), 4326); ";
   }
 
   /**
@@ -267,7 +267,7 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
   /**
    * Creates a query to retrieve the nearest n entries. The pattern looks like this: <br>
    * {@code SELECT <id column> AS id, <coordinate column> AS coordinate, <coordinate column> <->
-   * ST_Point( ?, ?) AS distance FROM <schema>.<table> ORDER BY distance LIMIT ?;}
+   * ST_SetSRID(ST_Point( ?, ?), 4326) AS distance FROM <schema>.<table> ORDER BY distance LIMIT ?;}
    *
    * @param schemaName the name of the database schema
    * @param tableName the name of the database table
@@ -283,7 +283,7 @@ public class SqlIdCoordinateSource extends IdCoordinateSource {
         + pointColumn
         + " AS coordinate, "
         + pointColumn
-        + " <-> ST_Point( ?, ?) AS distance "
+        + " <-> ST_SetSRID(ST_Point( ?, ?), 4326) AS distance "
         + "FROM "
         + schemaName
         + ".\""
