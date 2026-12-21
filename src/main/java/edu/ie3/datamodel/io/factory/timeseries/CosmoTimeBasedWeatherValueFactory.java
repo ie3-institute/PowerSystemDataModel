@@ -55,6 +55,7 @@ public class CosmoTimeBasedWeatherValueFactory extends TimeBasedWeatherValueFact
     WeatherValue weatherValue =
         new WeatherValue(
             coordinate,
+            tbd.getCoordinateId(),
             directIrradiance,
             diffuseIrradiance,
             temperature,
